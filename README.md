@@ -48,8 +48,9 @@ npm run android:deploy
 This runs:
 
 1. `npm run android:sync` (web build + Capacitor sync)
-2. `./gradlew assembleRelease` with signing params
-3. `adb install -r` of the release APK
+2. `npm run android:prepare-sdk` (writes `android/local.properties` with detected SDK path)
+3. `./gradlew assembleRelease` with signing params
+4. `adb install -r` of the release APK
 
 With a stable keystore, installs are in-place upgrades, so settings/events persist across updates.
 

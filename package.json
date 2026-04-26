@@ -9,10 +9,15 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
+    "android:prepare-sdk": "bash ./scripts/ensure-android-sdk.sh",
     "android:sync": "npm run build && npx cap sync android",
-    "android:build": "npm run android:sync && cd android && ./gradlew assembleRelease -Pandroid.injected.signing.store.file=$HOME/keys/pnw-events.keystore -Pandroid.injected.signing.store.password=$KEYSTORE_PASSWORD -Pandroid.injected.signing.key.alias=pnw-events -Pandroid.injected.signing.key.password=$KEYSTORE_PASSWORD",
+    "android:build": "npm run android:sync && npm run android:prepare-sdk && cd android && ./gradlew assembleRelease -Pandroid.injected.signing.store.file=$HOME/keys/pnw-events.keystore -Pandroid.injected.signing.store.password=$KEYSTORE_PASSWORD -Pandroid.injected.signing.key.alias=pnw-events -Pandroid.injected.signing.key.password=$KEYSTORE_PASSWORD",
     "android:install": "adb install -r android/app/build/outputs/apk/release/app-release.apk",
-    "android:deploy": "npm run android:build && npm run android:install"
+    "android:deploy": "npm run android:build && npm run android:install",
+    "android:debug": "vite build --mode development && cap sync android && npm run android:prepare-sdk && cd android && ./gradlew assembleDebug",
+    "android:debug:install": "adb install -r android/app/build/outputs/apk/debug/app-debug.apk",
+    "android:debug:deploy": "npm run android:debug && npm run android:debug:install"
+
   },
   "license": "MIT",
   "dependencies": {
