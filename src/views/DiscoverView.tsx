@@ -1,12 +1,16 @@
-import { Chip, Group, Stack, Text } from '@mantine/core';
-import { useMemo, useState } from 'react';
-import type { City, Event } from '../types';
+import { Chip, Group, Loader, Stack, Text } from '@mantine/core';
+import { useQuery } from '@tanstack/react-query';
+import { useCallback, useState } from 'react';
 import { EventList } from '../components/EventList';
+import { SearchBar } from '../components/SearchBar';
+import { searchEvents } from '../lib/search';
+import type { City, Event } from '../types';
 
 interface DiscoverViewProps {
   events: Event[];
   trackedIds: Set<string>;
   onToggleTrack: (eventId: string, nextTracked: boolean) => void;
+  geminiApiKey: string;
 }
 
 function toggleCity(prev: City[], city: City, checked: boolean): City[] {
@@ -20,16 +24,25 @@ function toggleCity(prev: City[], city: City, checked: boolean): City[] {
   return prev.filter((value) => value !== city);
 }
 
-export function DiscoverView({ events, trackedIds, onToggleTrack }: DiscoverViewProps) {
+export function DiscoverView({ events, trackedIds, onToggleTrack, geminiApiKey }: DiscoverViewProps) {
   const [selectedCities, setSelectedCities] = useState<City[]>(['vancouver', 'seattle']);
+  const [query, setQuery] = useState('');
 
-  const filteredEvents = useMemo(
-    () =>
-      events
-        .filter((event) => selectedCities.includes(event.city))
-        .sort((a, b) => a.startUtc.localeCompare(b.startUtc)),
-    [events, selectedCities],
-  );
+  const normalizedQuery = query.trim();
+  const queryResult = useQuery({
+    queryKey: ['search-events', normalizedQuery, selectedCities.join(','), events.length, geminiApiKey.length],
+    queryFn: () =>
+      searchEvents({
+        events,
+        query: normalizedQuery,
+        cities: selectedCities,
+        geminiApiKey,
+      }),
+  });
+
+  const onQueryChange = useCallback((value: string) => {
+    setQuery(value);
+  }, []);
 
   return (
     <Stack>
@@ -48,12 +61,16 @@ export function DiscoverView({ events, trackedIds, onToggleTrack }: DiscoverView
         </Chip>
       </Group>
 
+      <SearchBar value={query} onChange={onQueryChange} />
+
+      {queryResult.isLoading ? <Loader size="sm" /> : null}
+
       {events.length === 0 ? (
         <Text c="dimmed">Hit Refresh to load events.</Text>
-      ) : filteredEvents.length === 0 ? (
+      ) : (queryResult.data ?? []).length === 0 ? (
         <Text c="dimmed">No events match. Try a different search.</Text>
       ) : (
-        <EventList events={filteredEvents} trackedIds={trackedIds} onToggleTrack={onToggleTrack} />
+        <EventList events={queryResult.data ?? []} trackedIds={trackedIds} onToggleTrack={onToggleTrack} />
       )}
     </Stack>
   );

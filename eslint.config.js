@@ -25,6 +25,8 @@ export default [
         fetch: 'readonly',
         console: 'readonly',
         URL: 'readonly',
+        RequestInit: 'readonly',
+        Response: 'readonly',
       },
     },
     plugins: {

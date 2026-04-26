@@ -1,6 +1,7 @@
 import { SOURCES } from '../config/sources';
 import { db } from './db';
 import { dedupeEvents } from './dedupe';
+import { embedEventDocuments, getEventEmbeddingText } from './gemini';
 import { normalizeRawEvents } from './normalize';
 import { loadSettings, saveSettings } from './settings';
 import { fetchTicketmasterEvents } from './ticketmaster';
@@ -76,6 +77,22 @@ function isEventChanged(existing: Event, next: Event): boolean {
   );
 }
 
+function reuseEmbedding(existing: Event | undefined, event: Event): Event {
+  if (!existing?.embedding || existing.embedding.length === 0) {
+    return event;
+  }
+
+  if (getEventEmbeddingText(existing) !== getEventEmbeddingText(event)) {
+    return event;
+  }
+
+  return {
+    ...event,
+    embedding: existing.embedding,
+    embeddedAt: existing.embeddedAt,
+  };
+}
+
 export async function runRefresh({ settings, onSourceUpdate }: RefreshOptions): Promise<RefreshReport> {
   const start = Date.now();
   const enabled = getEnabledSources(settings);
@@ -124,13 +141,14 @@ export async function runRefresh({ settings, onSourceUpdate }: RefreshOptions): 
 
   const currentEvents = await db.events.toArray();
   const currentMap = new Map(currentEvents.map((event) => [event.id, event]));
-  const nextMap = new Map(deduped.map((event) => [event.id, event]));
+  const nextEvents = deduped.map((event) => reuseEmbedding(currentMap.get(event.id), event));
+  const nextMap = new Map(nextEvents.map((event) => [event.id, event]));
 
   const toInsert: Event[] = [];
   const toUpdate: Event[] = [];
   const toDelete: string[] = [];
 
-  for (const event of deduped) {
+  for (const event of nextEvents) {
     const existing = currentMap.get(event.id);
     if (!existing) {
       toInsert.push(event);
@@ -162,6 +180,21 @@ export async function runRefresh({ settings, onSourceUpdate }: RefreshOptions): 
     }
   });
 
+  const needsEmbedding = [...toInsert, ...toUpdate].filter(
+    (event) => !Array.isArray(event.embedding) || event.embedding.length === 0,
+  );
+
+  let embeddedNew = 0;
+  if (settings.geminiApiKey && needsEmbedding.length > 0) {
+    try {
+      const embeddedEvents = await embedEventDocuments(settings.geminiApiKey, needsEmbedding);
+      embeddedNew = embeddedEvents.length;
+      await db.events.bulkPut(embeddedEvents);
+    } catch {
+      embeddedNew = 0;
+    }
+  }
+
   const end = Date.now();
 
   const report: RefreshReport = {
@@ -174,11 +207,11 @@ export async function runRefresh({ settings, onSourceUpdate }: RefreshOptions): 
       sourcesAttempted: ticketmasterSources.length,
       sourcesOk: sourceResults.filter((result) => result.ok).length,
       rawEvents: sourceResults.reduce((sum, result) => sum + (result.rawEvents ?? 0), 0),
-      afterDedupe: deduped.length,
+      afterDedupe: nextEvents.length,
       inserted: toInsert.length,
       updated: toUpdate.length,
       deleted: toDelete.length,
-      embeddedNew: 0,
+      embeddedNew,
     },
   };
 

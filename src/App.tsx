@@ -103,7 +103,12 @@ export default function App() {
             </Tabs.List>
 
             <Tabs.Panel value="discover" pt="md">
-              <DiscoverView events={events} trackedIds={trackedIds} onToggleTrack={onToggleTrack} />
+              <DiscoverView
+                events={events}
+                trackedIds={trackedIds}
+                onToggleTrack={onToggleTrack}
+                geminiApiKey={settings.geminiApiKey}
+              />
             </Tabs.Panel>
             <Tabs.Panel value="tracked" pt="md">
               <TrackedView events={events} trackedIds={trackedIds} onToggleTrack={onToggleTrack} />

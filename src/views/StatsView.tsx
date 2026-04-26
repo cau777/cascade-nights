@@ -44,6 +44,7 @@ export function StatsView({ reports }: StatsViewProps) {
       <Stack gap="xs">
         <Badge variant="light">{selectedReport.totals.sourcesAttempted} sources</Badge>
         <Badge variant="light">{selectedReport.totals.afterDedupe} events</Badge>
+        <Badge variant="light">{selectedReport.totals.embeddedNew} embedded</Badge>
         <Badge variant="light">{selectedReport.durationMs} ms</Badge>
       </Stack>
 
