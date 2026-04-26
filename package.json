@@ -8,7 +8,11 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "android:sync": "npm run build && npx cap sync android",
+    "android:build": "npm run android:sync && cd android && ./gradlew assembleRelease -Pandroid.injected.signing.store.file=$HOME/keys/pnw-events.keystore -Pandroid.injected.signing.store.password=$KEYSTORE_PASSWORD -Pandroid.injected.signing.key.alias=pnw-events -Pandroid.injected.signing.key.password=$KEYSTORE_PASSWORD",
+    "android:install": "adb install -r android/app/build/outputs/apk/release/app-release.apk",
+    "android:deploy": "npm run android:build && npm run android:install"
   },
   "license": "MIT",
   "dependencies": {
@@ -25,6 +29,9 @@
     "react-dom": "^19.2.5"
   },
   "devDependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/cli": "^7.4.3",
+    "@capacitor/core": "^7.4.3",
     "@eslint/js": "^10.0.1",
     "@types/node": "^25.6.0",
     "@types/react": "^18.3.26",
@@ -37,7 +44,6 @@
     "eslint-plugin-react-refresh": "^0.5.2",
     "prettier": "^3.8.3",
     "typescript": "^6.0.3",
-    "vite": "^7.3.2",
-    "vite-plugin-pwa": "^1.2.0"
+    "vite": "^7.3.2"
   }
 }
