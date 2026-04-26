@@ -69,6 +69,7 @@ Decision matrix:
 - **Custom domain (e.g. `events.mydomain.com`):** the app is served at the domain root. Vite's `base` is `/`. You'll add a `CNAME` file and DNS records.
 
 If undecided, the agent should default to **no custom domain** — switching later is straightforward (one DNS change + one Vite config change + one redeploy).
+Decision: The custom domain will be added later
 
 ### 0.5 Deliver to the agent
 
