@@ -1,6 +1,5 @@
 import { CITY_CENTERS, WINDOW_DAYS } from '../config/constants';
-import type { City, ProxyConfig, RawEvent, SourceDef } from '../types';
-import { fetchViaProxy, type ProxyAttempt } from './proxy';
+import type { City, RawEvent, SourceDef } from '../types';
 import { dayjs } from './time';
 
 interface TicketmasterEvent {
@@ -36,11 +35,12 @@ interface TicketmasterResponse {
 export interface TicketmasterFetchResult {
   rawEvents: RawEvent[];
   status: number;
-  proxyUsed: string;
-  proxyAttempts: ProxyAttempt[];
 }
 
 function sanitizeError(message: string, apiKey: string): string {
+  if (!apiKey) {
+    return message;
+  }
   return message.replaceAll(apiKey, '***');
 }
 
@@ -62,10 +62,6 @@ function buildTicketmasterUrl(source: SourceDef, apiKey: string): string {
   return url.toString();
 }
 
-function secureTicketmasterProxies(proxies: ProxyConfig[]): ProxyConfig[] {
-  return proxies.filter((proxy) => proxy.enabled && proxy.mode === 'post_json' && proxy.endpoint.trim());
-}
-
 function parsePayload(payload: TicketmasterResponse, source: SourceDef): RawEvent[] {
   const events = payload._embedded?.events ?? [];
   return events
@@ -73,55 +69,46 @@ function parsePayload(payload: TicketmasterResponse, source: SourceDef): RawEven
     .filter((value): value is RawEvent => Boolean(value));
 }
 
-export async function testTicketmasterApiKey(apiKey: string, proxies: ProxyConfig[]): Promise<void> {
-  const secureProxies = secureTicketmasterProxies(proxies);
-
-  if (secureProxies.length === 0) {
-    throw new Error('Add at least one enabled POST JSON proxy before testing Ticketmaster.');
-  }
-
+export async function testTicketmasterApiKey(apiKey: string): Promise<void> {
   const source: SourceDef = {
     id: 'ticketmaster_test',
     city: 'vancouver',
     kind: 'ticketmaster',
     name: 'Ticketmaster Test',
     url: 'https://app.ticketmaster.com/discovery/v2/events.json',
+    renderMode: 'static',
     enabledByDefault: false,
   };
 
-  await fetchTicketmasterEvents(source, apiKey, proxies);
+  await fetchTicketmasterEvents(source, apiKey);
 }
 
 export async function fetchTicketmasterEvents(
   source: SourceDef,
   apiKey: string,
-  proxies: ProxyConfig[],
 ): Promise<TicketmasterFetchResult> {
-  const secureProxies = secureTicketmasterProxies(proxies);
-
-  if (secureProxies.length === 0) {
-    throw new Error('no secure Ticketmaster proxy configured (add POST JSON proxy in Settings)');
-  }
-
   const targetUrl = buildTicketmasterUrl(source, apiKey);
-  const proxied = await fetchViaProxy(targetUrl, {
-    proxies: secureProxies,
-    minBodyLength: 20,
-    redactions: [apiKey],
+  const response = await fetch(targetUrl, {
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (compatible; PNWEventsBot/1.0)',
+    },
   });
+  const text = await response.text();
+
+  if (!response.ok) {
+    throw new Error(`Ticketmaster HTTP ${response.status}: ${text.slice(0, 200)}`);
+  }
 
   let payload: TicketmasterResponse;
   try {
-    payload = JSON.parse(proxied.text) as TicketmasterResponse;
+    payload = JSON.parse(text) as TicketmasterResponse;
   } catch {
-    throw new Error('invalid Ticketmaster response through proxy');
+    throw new Error('invalid Ticketmaster response');
   }
 
   return {
     rawEvents: parsePayload(payload, source),
-    status: proxied.status,
-    proxyUsed: proxied.proxy,
-    proxyAttempts: proxied.attempts,
+    status: response.status,
   };
 }
 

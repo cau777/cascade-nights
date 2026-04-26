@@ -5,7 +5,8 @@ import { dedupeEvents } from './dedupe';
 import { extractRawEventsFromHtml } from './extractor';
 import { embedEventDocuments, getEventEmbeddingText } from './gemini';
 import { normalizeRawEvents } from './normalize';
-import { fetchViaProxy } from './proxy';
+import { fetchPage } from './proxy';
+import { renderPage } from './render';
 import { loadSettings, saveSettings } from './settings';
 import { fetchTicketmasterEvents, sanitizeTicketmasterErrorMessage } from './ticketmaster';
 import { dayjs } from './time';
@@ -87,9 +88,9 @@ function inRefreshWindow(startUtc: string): boolean {
 
 function sanitizeError(error: unknown, settings: Settings): string {
   const text = error instanceof Error ? error.message : String(error);
-  return text
-    .replaceAll(settings.geminiApiKey || '', '***')
-    .replaceAll(settings.ticketmasterApiKey || '', '***');
+  return [settings.geminiApiKey, settings.ticketmasterApiKey]
+    .filter((value): value is string => Boolean(value))
+    .reduce((acc, secret) => acc.replaceAll(secret, '***'), text);
 }
 
 function createSourceResult(source: SourceDef): SourceRunResult {
@@ -154,10 +155,8 @@ async function fetchSourceRawEvents(
     }
 
     try {
-      const fetched = await fetchTicketmasterEvents(source, settings.ticketmasterApiKey, settings.proxies);
+      const fetched = await fetchTicketmasterEvents(source, settings.ticketmasterApiKey);
       result.httpStatus = fetched.status;
-      result.proxyUsed = fetched.proxyUsed;
-      result.proxyAttempts = fetched.proxyAttempts;
       result.rawBytes = JSON.stringify(fetched.rawEvents).length;
       return fetched.rawEvents;
     } catch (error) {
@@ -173,25 +172,22 @@ async function fetchSourceRawEvents(
     throw new SourceStageError('extract', 'no Gemini API key set');
   }
 
-  let fetchedHtml: Awaited<ReturnType<typeof fetchViaProxy>>;
+  let fetchedHtml: Awaited<ReturnType<typeof fetchPage>>;
   try {
-    fetchedHtml = await fetchViaProxy(source.url, {
-      proxies: settings.proxies,
-      minBodyLength: 200,
-      redactions: [settings.geminiApiKey, settings.ticketmasterApiKey],
-    });
+    fetchedHtml =
+      source.renderMode === 'spa'
+        ? await renderPage(source.url, { settleMs: source.settleMs })
+        : await fetchPage(source.url);
   } catch (error) {
     throw new SourceStageError('fetch', error instanceof Error ? error.message : String(error));
   }
 
   result.httpStatus = fetchedHtml.status;
-  result.proxyUsed = fetchedHtml.proxy;
-  result.proxyAttempts = fetchedHtml.attempts;
-  result.rawBytes = fetchedHtml.text.length;
+  result.rawBytes = fetchedHtml.bytes;
 
   try {
     const extracted = await extractionSemaphore.run(() =>
-      extractRawEventsFromHtml(source, fetchedHtml.text, settings.geminiApiKey),
+      extractRawEventsFromHtml(source, fetchedHtml.body, settings.geminiApiKey),
     );
     result.extractorTokensIn = extracted.tokensIn;
     result.extractorTokensOut = extracted.tokensOut;

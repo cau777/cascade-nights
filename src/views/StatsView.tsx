@@ -1,14 +1,4 @@
-import {
-  Badge,
-  Card,
-  Collapse,
-  Group,
-  Select,
-  Stack,
-  Table,
-  Text,
-  UnstyledButton,
-} from '@mantine/core';
+import { Badge, Card, Collapse, Group, Select, Stack, Table, Text, UnstyledButton } from '@mantine/core';
 import { useMemo, useState } from 'react';
 import type { RefreshReport } from '../types';
 import { dayjs } from '../lib/time';
@@ -71,7 +61,6 @@ export function StatsView({ reports }: StatsViewProps) {
                 <Table.Th>Bytes</Table.Th>
                 <Table.Th>Raw → Filtered</Table.Th>
                 <Table.Th>Duration</Table.Th>
-                <Table.Th>Proxy</Table.Th>
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -92,7 +81,6 @@ export function StatsView({ reports }: StatsViewProps) {
                     {(source.rawEvents ?? 0).toString()} → {(source.filteredEvents ?? 0).toString()}
                   </Table.Td>
                   <Table.Td>{source.durationMs} ms</Table.Td>
-                  <Table.Td>{source.proxyUsed ?? 'direct'}</Table.Td>
                 </Table.Tr>
               ))}
             </Table.Tbody>
@@ -110,20 +98,6 @@ export function StatsView({ reports }: StatsViewProps) {
                       {source.errorMessage}
                     </Text>
                   ) : null}
-                  {source.proxyAttempts && source.proxyAttempts.length > 0 ? (
-                    <Stack gap={4}>
-                      {source.proxyAttempts.map((attempt, index) => (
-                        <Text key={`${source.sourceId}-attempt-${index}`} size="xs" c="dimmed">
-                          {attempt.proxy}: {attempt.status ?? 'error'} • {attempt.durationMs} ms
-                          {attempt.error ? ` • ${attempt.error}` : ''}
-                        </Text>
-                      ))}
-                    </Stack>
-                  ) : (
-                    <Text size="xs" c="dimmed">
-                      No proxy attempts recorded.
-                    </Text>
-                  )}
                   {source.extractorTokensIn || source.extractorTokensOut ? (
                     <Text size="xs" c="dimmed">
                       Tokens in/out: {source.extractorTokensIn ?? 0} / {source.extractorTokensOut ?? 0}
