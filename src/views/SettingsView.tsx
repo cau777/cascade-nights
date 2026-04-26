@@ -1,6 +1,7 @@
 import {
   Accordion,
   ActionIcon,
+  Badge,
   Button,
   Card,
   Group,
@@ -14,7 +15,7 @@ import {
   Title,
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconArrowDown, IconArrowUp, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useState } from 'react';
 import { SOURCES } from '../config/sources';
 import { ACTIVE_TAB_KEY, SETTINGS_KEY } from '../config/constants';
@@ -127,6 +128,30 @@ export function SettingsView({ settings, onSettingsChange }: SettingsViewProps) 
     update({ proxies });
   };
 
+  const moveProxy = (id: string, direction: -1 | 1) => {
+    const index = settings.proxies.findIndex((proxy) => proxy.id === id);
+    if (index < 0) {
+      return;
+    }
+
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= settings.proxies.length) {
+      return;
+    }
+
+    const next = [...settings.proxies];
+    const current = next[index];
+    const target = next[targetIndex];
+
+    if (!current || !target) {
+      return;
+    }
+
+    next[index] = target;
+    next[targetIndex] = current;
+    update({ proxies: next });
+  };
+
   const byCity = {
     vancouver: SOURCES.filter((source) => source.city === 'vancouver'),
     seattle: SOURCES.filter((source) => source.city === 'seattle'),
@@ -176,24 +201,47 @@ export function SettingsView({ settings, onSettingsChange }: SettingsViewProps) 
           </Group>
 
           <Text size="xs" c="dimmed">
-            Configure proxy order and transport. For key-safe Ticketmaster requests, use a
-            `POST JSON` proxy endpoint.
+            Proxies are tried top-to-bottom in this exact order. Move entries to control which proxy is
+            tried first.
           </Text>
 
           <Stack>
-            {settings.proxies.map((proxy) => (
+            {settings.proxies.map((proxy, index) => (
               <Card key={proxy.id} withBorder>
                 <Stack gap="xs">
-                  <Group justify="space-between" align="flex-start" wrap="nowrap">
-                    <TextInput
-                      label="Name"
-                      value={proxy.name}
-                      onChange={(event) => updateProxy(proxy.id, { name: event.currentTarget.value })}
-                    />
-                    <ActionIcon color="red" variant="subtle" mt={26} onClick={() => removeProxy(proxy.id)}>
-                      <IconTrash size={16} />
-                    </ActionIcon>
+                  <Group justify="space-between" align="center" wrap="nowrap">
+                    <Group gap="xs">
+                      <Badge variant="light">Try #{index + 1}</Badge>
+                      {!proxy.enabled ? <Badge color="gray">disabled</Badge> : null}
+                    </Group>
+                    <Group gap={4}>
+                      <ActionIcon
+                        variant="default"
+                        disabled={index === 0}
+                        onClick={() => moveProxy(proxy.id, -1)}
+                        aria-label="Move proxy up"
+                      >
+                        <IconArrowUp size={14} />
+                      </ActionIcon>
+                      <ActionIcon
+                        variant="default"
+                        disabled={index === settings.proxies.length - 1}
+                        onClick={() => moveProxy(proxy.id, 1)}
+                        aria-label="Move proxy down"
+                      >
+                        <IconArrowDown size={14} />
+                      </ActionIcon>
+                      <ActionIcon color="red" variant="subtle" onClick={() => removeProxy(proxy.id)}>
+                        <IconTrash size={16} />
+                      </ActionIcon>
+                    </Group>
                   </Group>
+
+                  <TextInput
+                    label="Name"
+                    value={proxy.name}
+                    onChange={(event) => updateProxy(proxy.id, { name: event.currentTarget.value })}
+                  />
 
                   <TextInput
                     label="Endpoint"

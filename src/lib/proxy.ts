@@ -31,10 +31,6 @@ export const DEFAULT_PROXIES: ProxyConfig[] = [
   },
 ];
 
-const hostProxyPreference = new Map<string, string>();
-const proxyFailureCounts = new Map<string, number>();
-const proxyCooldownUntil = new Map<string, number>();
-
 export interface ProxyAttempt {
   proxy: string;
   status?: number;
@@ -89,34 +85,6 @@ function buildProxyRequest(proxy: ProxyConfig, targetUrl: string): { url: string
   };
 }
 
-function getTargetHost(targetUrl: string): string {
-  try {
-    return new URL(targetUrl).hostname;
-  } catch {
-    return targetUrl;
-  }
-}
-
-function isInCooldown(proxy: ProxyConfig): boolean {
-  const until = proxyCooldownUntil.get(proxy.id);
-  return typeof until === 'number' && until > now();
-}
-
-function noteProxySuccess(proxy: ProxyConfig, host: string): void {
-  hostProxyPreference.set(host, proxy.id);
-  proxyFailureCounts.set(proxy.id, 0);
-  proxyCooldownUntil.delete(proxy.id);
-}
-
-function noteProxyFailure(proxy: ProxyConfig): void {
-  const failures = (proxyFailureCounts.get(proxy.id) ?? 0) + 1;
-  proxyFailureCounts.set(proxy.id, failures);
-
-  if (failures >= 3) {
-    proxyCooldownUntil.set(proxy.id, now() + 5 * 60_000);
-  }
-}
-
 function timeoutSignal(timeoutMs: number, external?: AbortSignal): AbortSignal {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
@@ -135,28 +103,8 @@ function timeoutSignal(timeoutMs: number, external?: AbortSignal): AbortSignal {
   return controller.signal;
 }
 
-function orderProxies(targetUrl: string, proxies: ProxyConfig[]): ProxyConfig[] {
-  const host = getTargetHost(targetUrl);
-  const preferred = hostProxyPreference.get(host);
-
-  const enabled = proxies.filter((proxy) => proxy.enabled);
-  const alive = enabled.filter((proxy) => !isInCooldown(proxy));
-  const cooling = enabled.filter((proxy) => isInCooldown(proxy));
-
-  const combined = [...alive, ...cooling];
-  if (!preferred) {
-    return combined;
-  }
-
-  return combined.sort((a, b) => {
-    if (a.id === preferred) {
-      return -1;
-    }
-    if (b.id === preferred) {
-      return 1;
-    }
-    return 0;
-  });
+function orderedEnabledProxies(proxies: ProxyConfig[]): ProxyConfig[] {
+  return proxies.filter((proxy) => proxy.enabled && proxy.endpoint.trim().length > 0);
 }
 
 export async function fetchViaProxy(targetUrl: string, options: ProxyFetchOptions = {}): Promise<ProxyFetchResult> {
@@ -169,8 +117,7 @@ export async function fetchViaProxy(targetUrl: string, options: ProxyFetchOption
 
   let lastErr: unknown = new Error('unknown proxy failure');
   const attempts: ProxyAttempt[] = [];
-  const ordered = orderProxies(targetUrl, proxies);
-  const targetHost = getTargetHost(targetUrl);
+  const ordered = orderedEnabledProxies(proxies);
 
   for (const proxy of ordered) {
     const startedAt = now();
@@ -186,21 +133,17 @@ export async function fetchViaProxy(targetUrl: string, options: ProxyFetchOption
 
       if (!response.ok) {
         attempts.push({ proxy: proxy.name, status: response.status, durationMs });
-        noteProxyFailure(proxy);
         lastErr = new Error(`HTTP ${response.status}`);
         continue;
       }
 
       if (!text || text.length < minBodyLength) {
         attempts.push({ proxy: proxy.name, status: response.status, durationMs, error: 'empty body' });
-        noteProxyFailure(proxy);
         lastErr = new Error('empty body');
         continue;
       }
 
       attempts.push({ proxy: proxy.name, status: response.status, durationMs });
-      noteProxySuccess(proxy, targetHost);
-
       return {
         text,
         status: response.status,
@@ -208,7 +151,6 @@ export async function fetchViaProxy(targetUrl: string, options: ProxyFetchOption
         attempts,
       };
     } catch (error) {
-      noteProxyFailure(proxy);
       attempts.push({
         proxy: proxy.name,
         durationMs: now() - startedAt,
@@ -224,7 +166,5 @@ export async function fetchViaProxy(targetUrl: string, options: ProxyFetchOption
 }
 
 export function resetProxyRuntimeState(): void {
-  hostProxyPreference.clear();
-  proxyFailureCounts.clear();
-  proxyCooldownUntil.clear();
+  // Reserved for future adaptive ordering features.
 }
