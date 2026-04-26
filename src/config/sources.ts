@@ -7,6 +7,7 @@ export const SOURCES: SourceDef[] = [
     name: 'Ticketmaster Discovery (Vancouver)',
     kind: 'ticketmaster',
     url: 'https://app.ticketmaster.com/discovery/v2/events.json',
+    renderMode: 'static',
     enabledByDefault: true,
   },
   {
@@ -15,6 +16,7 @@ export const SOURCES: SourceDef[] = [
     name: 'Ticketmaster Discovery (Seattle)',
     kind: 'ticketmaster',
     url: 'https://app.ticketmaster.com/discovery/v2/events.json',
+    renderMode: 'static',
     enabledByDefault: true,
   },
   {
@@ -23,6 +25,7 @@ export const SOURCES: SourceDef[] = [
     name: 'Commodore Ballroom',
     kind: 'venue_html',
     url: 'https://www.commodoreballroom.com/shows',
+    renderMode: 'static',
     enabledByDefault: true,
   },
   {
@@ -31,7 +34,8 @@ export const SOURCES: SourceDef[] = [
     name: 'Rickshaw Theatre',
     kind: 'venue_html',
     url: 'https://rickshawtheatre.com/events/',
-    // Very small raw HTML shell via direct fetch/proxy; likely JS-rendered.
+    renderMode: 'spa',
+    settleMs: 2000,
     enabledByDefault: false,
   },
   {
@@ -40,6 +44,7 @@ export const SOURCES: SourceDef[] = [
     name: 'Fox Cabaret',
     kind: 'venue_html',
     url: 'https://www.foxcabaret.com/calendar',
+    renderMode: 'static',
     enabledByDefault: true,
   },
   {
@@ -48,6 +53,7 @@ export const SOURCES: SourceDef[] = [
     name: 'Vogue Theatre',
     kind: 'venue_html',
     url: 'https://voguetheatre.com/events/',
+    renderMode: 'static',
     enabledByDefault: true,
   },
   {
@@ -56,7 +62,8 @@ export const SOURCES: SourceDef[] = [
     name: 'Orpheum Theatre',
     kind: 'venue_html',
     url: 'https://vancouvercivictheatres.com/venues/orpheum/events/',
-    // Very small raw HTML shell via direct fetch/proxy; likely JS-rendered.
+    renderMode: 'spa',
+    settleMs: 2000,
     enabledByDefault: false,
   },
   {
@@ -65,7 +72,8 @@ export const SOURCES: SourceDef[] = [
     name: 'Queen Elizabeth Theatre',
     kind: 'venue_html',
     url: 'https://vancouvercivictheatres.com/venues/queen-elizabeth-theatre/events/',
-    // Very small raw HTML shell via direct fetch/proxy; likely JS-rendered.
+    renderMode: 'spa',
+    settleMs: 2000,
     enabledByDefault: false,
   },
   {
@@ -74,7 +82,8 @@ export const SOURCES: SourceDef[] = [
     name: 'Biltmore Cabaret',
     kind: 'venue_html',
     url: 'https://www.biltmorecabaret.com/events/',
-    // Very small raw HTML shell via direct fetch/proxy; likely JS-rendered.
+    renderMode: 'spa',
+    settleMs: 2000,
     enabledByDefault: false,
   },
   {
@@ -83,6 +92,7 @@ export const SOURCES: SourceDef[] = [
     name: 'Hollywood Theatre',
     kind: 'venue_html',
     url: 'https://hollywoodtheatre.ca/upcoming-events/',
+    renderMode: 'static',
     enabledByDefault: true,
   },
   {
@@ -91,6 +101,7 @@ export const SOURCES: SourceDef[] = [
     name: 'The Showbox',
     kind: 'venue_html',
     url: 'https://www.showboxpresents.com/shows',
+    renderMode: 'static',
     enabledByDefault: true,
   },
   {
@@ -99,6 +110,7 @@ export const SOURCES: SourceDef[] = [
     name: 'Neumos',
     kind: 'venue_html',
     url: 'https://www.neumos.com/events',
+    renderMode: 'static',
     enabledByDefault: true,
   },
   {
@@ -107,6 +119,7 @@ export const SOURCES: SourceDef[] = [
     name: 'The Crocodile',
     kind: 'venue_html',
     url: 'https://www.thecrocodile.com/events',
+    renderMode: 'static',
     enabledByDefault: true,
   },
   {
@@ -115,6 +128,7 @@ export const SOURCES: SourceDef[] = [
     name: 'Paramount Theatre',
     kind: 'venue_html',
     url: 'https://www.stgpresents.org/paramount',
+    renderMode: 'static',
     enabledByDefault: true,
   },
   {
@@ -123,6 +137,7 @@ export const SOURCES: SourceDef[] = [
     name: 'Moore Theatre',
     kind: 'venue_html',
     url: 'https://www.stgpresents.org/moore',
+    renderMode: 'static',
     enabledByDefault: true,
   },
   {
@@ -131,6 +146,7 @@ export const SOURCES: SourceDef[] = [
     name: 'Neptune Theatre',
     kind: 'venue_html',
     url: 'https://www.stgpresents.org/neptune',
+    renderMode: 'static',
     enabledByDefault: true,
   },
   {
@@ -139,7 +155,8 @@ export const SOURCES: SourceDef[] = [
     name: 'Tractor Tavern',
     kind: 'venue_html',
     url: 'https://tractortavern.com/calendar',
-    // Very small raw HTML shell via direct fetch/proxy; likely JS-rendered.
+    renderMode: 'spa',
+    settleMs: 2000,
     enabledByDefault: false,
   },
   {
@@ -148,7 +165,8 @@ export const SOURCES: SourceDef[] = [
     name: 'Chop Suey',
     kind: 'venue_html',
     url: 'https://www.chopsuey.com/calendar',
-    // Very small raw HTML shell via direct fetch/proxy; likely JS-rendered.
+    renderMode: 'spa',
+    settleMs: 2000,
     enabledByDefault: false,
   },
   {
@@ -157,6 +175,7 @@ export const SOURCES: SourceDef[] = [
     name: 'Georgia Straight events',
     kind: 'listing_html',
     url: 'https://www.straight.com/listings',
+    renderMode: 'static',
     enabledByDefault: true,
   },
   {
@@ -165,6 +184,7 @@ export const SOURCES: SourceDef[] = [
     name: 'Daily Hive Vancouver',
     kind: 'listing_html',
     url: 'https://dailyhive.com/vancouver/events',
+    renderMode: 'static',
     enabledByDefault: true,
   },
   {
@@ -173,6 +193,7 @@ export const SOURCES: SourceDef[] = [
     name: 'Destination Vancouver',
     kind: 'listing_html',
     url: 'https://www.destinationvancouver.com/events/',
+    renderMode: 'static',
     enabledByDefault: true,
   },
   {
@@ -181,6 +202,7 @@ export const SOURCES: SourceDef[] = [
     name: 'The Stranger calendar',
     kind: 'listing_html',
     url: 'https://www.thestranger.com/events',
+    renderMode: 'static',
     enabledByDefault: true,
   },
   {
@@ -189,6 +211,7 @@ export const SOURCES: SourceDef[] = [
     name: 'Do206',
     kind: 'listing_html',
     url: 'https://do206.com/events',
+    renderMode: 'static',
     enabledByDefault: true,
   },
   {
@@ -197,6 +220,7 @@ export const SOURCES: SourceDef[] = [
     name: 'Visit Seattle',
     kind: 'listing_html',
     url: 'https://visitseattle.org/events/',
+    renderMode: 'static',
     enabledByDefault: true,
   },
 ];
