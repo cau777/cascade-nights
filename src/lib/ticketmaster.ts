@@ -1,5 +1,6 @@
 import { CITY_CENTERS, WINDOW_DAYS } from '../config/constants';
 import type { City, RawEvent, SourceDef } from '../types';
+import { fetchPage } from './proxy';
 import { dayjs } from './time';
 
 interface TicketmasterEvent {
@@ -92,20 +93,15 @@ export async function fetchTicketmasterEvents(
   apiKey: string,
 ): Promise<TicketmasterFetchResult> {
   const targetUrl = buildTicketmasterUrl(source, apiKey);
-  const response = await fetch(targetUrl, {
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (compatible; PNWEventsBot/1.0)',
-    },
-  });
-  const text = await response.text();
+  const response = await fetchPage(targetUrl);
 
-  if (!response.ok) {
-    throw new Error(`Ticketmaster HTTP ${response.status}: ${text.slice(0, 200)}`);
+  if (response.status < 200 || response.status >= 300) {
+    throw new Error(`Ticketmaster HTTP ${response.status}: ${response.body.slice(0, 200)}`);
   }
 
   let payload: TicketmasterResponse;
   try {
-    payload = JSON.parse(text) as TicketmasterResponse;
+    payload = JSON.parse(response.body) as TicketmasterResponse;
   } catch {
     throw new Error('invalid Ticketmaster response');
   }
