@@ -1,12 +1,17 @@
 import { AppShell, Container, Group, Tabs, Text, Title } from '@mantine/core';
-import { useEffect, useMemo, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshButton } from './components/RefreshButton';
 import { ACTIVE_TAB_KEY } from './config/constants';
+import { db } from './lib/db';
+import { useLiveValue } from './lib/live';
+import { runRefresh } from './lib/refresh';
 import { loadSettings } from './lib/settings';
 import { DiscoverView } from './views/DiscoverView';
 import { SettingsView } from './views/SettingsView';
 import { StatsView } from './views/StatsView';
 import { TrackedView } from './views/TrackedView';
+import type { Event, RefreshReport } from './types';
 
 type TopLevelTab = 'discover' | 'tracked' | 'stats' | 'settings';
 
@@ -16,8 +21,10 @@ export default function App() {
     return cached ?? 'discover';
   });
   const [settings, setSettings] = useState(loadSettings);
-  const [isRefreshing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+
+  const events = useLiveValue<Event[]>(() => db.events.toArray(), []);
+  const reports = useLiveValue<RefreshReport[]>(() => db.reports.orderBy('startedAt').toArray(), []);
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -26,6 +33,13 @@ export default function App() {
 
     return () => window.clearInterval(interval);
   }, []);
+
+  const refreshMutation = useMutation({
+    mutationFn: () => runRefresh({ settings }),
+    onSuccess: () => {
+      setSettings(loadSettings());
+    },
+  });
 
   const lastRefreshLabel = useMemo(() => {
     if (!settings.lastRefreshAt) {
@@ -36,7 +50,7 @@ export default function App() {
     return `Last refreshed ${minutes} min ago`;
   }, [now, settings.lastRefreshAt]);
 
-  const onTabChange = (value: string | null) => {
+  const onTabChange = useCallback((value: string | null) => {
     if (!value) {
       return;
     }
@@ -44,7 +58,7 @@ export default function App() {
     const next = value as TopLevelTab;
     setActiveTab(next);
     localStorage.setItem(ACTIVE_TAB_KEY, next);
-  };
+  }, []);
 
   return (
     <AppShell padding="md" header={{ height: 72 }}>
@@ -58,7 +72,10 @@ export default function App() {
               </Text>
             </div>
             {activeTab !== 'settings' ? (
-              <RefreshButton isRefreshing={isRefreshing} onClick={() => undefined} />
+              <RefreshButton
+                isRefreshing={refreshMutation.isPending}
+                onClick={() => refreshMutation.mutate()}
+              />
             ) : null}
           </Group>
         </Container>
@@ -75,13 +92,13 @@ export default function App() {
             </Tabs.List>
 
             <Tabs.Panel value="discover" pt="md">
-              <DiscoverView />
+              <DiscoverView events={events} />
             </Tabs.Panel>
             <Tabs.Panel value="tracked" pt="md">
               <TrackedView />
             </Tabs.Panel>
             <Tabs.Panel value="stats" pt="md">
-              <StatsView />
+              <StatsView reports={reports} />
             </Tabs.Panel>
             <Tabs.Panel value="settings" pt="md">
               <SettingsView settings={settings} onSettingsChange={setSettings} />

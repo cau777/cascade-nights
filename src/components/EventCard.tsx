@@ -1,3 +1,48 @@
-export function EventCard() {
-  return null;
+import { ActionIcon, Badge, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
+import { IconExternalLink } from '@tabler/icons-react';
+import type { Event } from '../types';
+import { dayjs } from '../lib/time';
+
+interface EventCardProps {
+  event: Event;
+}
+
+export function EventCard({ event }: EventCardProps) {
+  return (
+    <Card withBorder>
+      <Stack gap="sm">
+        <Group justify="space-between" align="flex-start">
+          <div>
+            <Title order={5}>{event.title}</Title>
+            <Text size="sm" c="dimmed">
+              {event.venue} • {event.city}
+            </Text>
+            <Text size="sm" c="dimmed">
+              {dayjs(event.startUtc).format('ddd, MMM D • h:mm A')}
+            </Text>
+          </div>
+          {event.url ? (
+            <ActionIcon component="a" href={event.url} target="_blank" rel="noreferrer" variant="subtle">
+              <IconExternalLink size={16} />
+            </ActionIcon>
+          ) : null}
+        </Group>
+
+        <Group gap="xs">
+          {event.genre ? <Badge variant="light">{event.genre}</Badge> : null}
+          {event.sources.map((sourceId) => (
+            <Badge key={sourceId} variant="dot">
+              {sourceId}
+            </Badge>
+          ))}
+        </Group>
+
+        <Group justify="flex-end">
+          <Button size="xs" variant="default" disabled>
+            Track (Phase 3)
+          </Button>
+        </Group>
+      </Stack>
+    </Card>
+  );
 }
