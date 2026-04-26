@@ -44,10 +44,14 @@ function sanitizeError(message: string, apiKey: string): string {
   return message.replaceAll(apiKey, '***');
 }
 
+function toTicketmasterDateTime(value: ReturnType<typeof dayjs>): string {
+  return value.utc().format('YYYY-MM-DDTHH:mm:ss[Z]');
+}
+
 function buildTicketmasterUrl(source: SourceDef, apiKey: string): string {
   const center = CITY_CENTERS[source.city];
-  const startDateTime = dayjs().utc().startOf('day').toISOString();
-  const endDateTime = dayjs().utc().add(WINDOW_DAYS, 'day').endOf('day').toISOString();
+  const startDateTime = toTicketmasterDateTime(dayjs().utc().startOf('day'));
+  const endDateTime = toTicketmasterDateTime(dayjs().utc().add(WINDOW_DAYS, 'day').endOf('day'));
 
   const url = new URL('https://app.ticketmaster.com/discovery/v2/events.json');
   url.searchParams.set('apikey', apiKey);
