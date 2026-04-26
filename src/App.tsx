@@ -1,11 +1,9 @@
 import { AppShell, Container, Group, Tabs, Text, Title } from '@mantine/core';
-import { useMutation } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshButton } from './components/RefreshButton';
 import { ACTIVE_TAB_KEY } from './config/constants';
 import { db } from './lib/db';
 import { useLiveValue } from './lib/live';
-import { runRefresh } from './lib/refresh';
 import { loadSettings } from './lib/settings';
 import { DiscoverView } from './views/DiscoverView';
 import { SettingsView } from './views/SettingsView';
@@ -36,13 +34,6 @@ export default function App() {
 
     return () => window.clearInterval(interval);
   }, []);
-
-  const refreshMutation = useMutation({
-    mutationFn: () => runRefresh({ settings }),
-    onSuccess: () => {
-      setSettings(loadSettings());
-    },
-  });
 
   const onToggleTrack = useCallback(async (eventId: string, nextTracked: boolean) => {
     if (nextTracked) {
@@ -84,8 +75,9 @@ export default function App() {
             </div>
             {activeTab !== 'settings' ? (
               <RefreshButton
-                isRefreshing={refreshMutation.isPending}
-                onClick={() => refreshMutation.mutate()}
+                settings={settings}
+                onSettingsRefresh={() => setSettings(loadSettings())}
+                onViewStats={() => onTabChange('stats')}
               />
             ) : null}
           </Group>
