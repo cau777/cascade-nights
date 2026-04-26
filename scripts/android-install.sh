@@ -40,4 +40,20 @@ else
   fi
 fi
 
+DEVICE_LINES="$("$ADB_BIN" devices | tail -n +2)"
+if echo "$DEVICE_LINES" | grep -q 'unauthorized'; then
+  echo "ADB device is unauthorized."
+  echo "On phone: accept the USB debugging prompt."
+  echo "If no prompt appears: revoke USB debugging authorizations, reconnect cable, then run:"
+  echo "  $ADB_BIN kill-server && $ADB_BIN start-server"
+  exit 1
+fi
+
+if ! echo "$DEVICE_LINES" | grep -q 'device$'; then
+  echo "No authorized Android device found."
+  echo "Connect the phone (or start an emulator), then run:"
+  echo "  $ADB_BIN devices"
+  exit 1
+fi
+
 "$ADB_BIN" install -r "$APK_PATH"
