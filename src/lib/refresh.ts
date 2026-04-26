@@ -1,12 +1,15 @@
+import { WINDOW_DAYS } from '../config/constants';
 import { SOURCES } from '../config/sources';
 import { db } from './db';
 import { dedupeEvents } from './dedupe';
+import { extractRawEventsFromHtml } from './extractor';
 import { embedEventDocuments, getEventEmbeddingText } from './gemini';
 import { normalizeRawEvents } from './normalize';
+import { fetchViaProxy } from './proxy';
 import { loadSettings, saveSettings } from './settings';
 import { fetchTicketmasterEvents } from './ticketmaster';
 import { dayjs } from './time';
-import type { Event, RefreshReport, Settings, SourceDef, SourceRunResult } from '../types';
+import type { Event, RawEvent, RefreshReport, Settings, SourceDef, SourceRunResult } from '../types';
 
 interface RefreshOptions {
   settings: Settings;
@@ -31,7 +34,7 @@ function runWithConcurrency<T>(items: T[], concurrency: number, worker: (item: T
 
 function inRefreshWindow(startUtc: string): boolean {
   const now = dayjs().utc().startOf('day');
-  const end = now.add(14, 'day').endOf('day');
+  const end = now.add(WINDOW_DAYS, 'day').endOf('day');
   const value = dayjs(startUtc).utc();
   return value.isAfter(now.subtract(1, 'millisecond')) && value.isBefore(end.add(1, 'millisecond'));
 }
@@ -93,43 +96,64 @@ function reuseEmbedding(existing: Event | undefined, event: Event): Event {
   };
 }
 
+async function fetchSourceRawEvents(source: SourceDef, settings: Settings, result: SourceRunResult) {
+  if (source.kind === 'ticketmaster') {
+    if (!settings.ticketmasterApiKey) {
+      throw new Error('no Ticketmaster API key set');
+    }
+
+    const fetched = await fetchTicketmasterEvents(source, settings.ticketmasterApiKey);
+    result.httpStatus = fetched.status;
+    result.proxyUsed = 'direct';
+    result.rawBytes = JSON.stringify(fetched.rawEvents).length;
+    return fetched.rawEvents;
+  }
+
+  if (!settings.geminiApiKey) {
+    throw new Error('no Gemini API key set');
+  }
+
+  const fetched = await fetchViaProxy(source.url);
+  result.httpStatus = fetched.status;
+  result.proxyUsed = fetched.proxy;
+  result.proxyAttempts = fetched.attempts;
+  result.rawBytes = fetched.text.length;
+
+  const extracted = await extractRawEventsFromHtml(source, fetched.text, settings.geminiApiKey);
+  result.extractorTokensIn = extracted.tokensIn;
+  result.extractorTokensOut = extracted.tokensOut;
+  return extracted.events;
+}
+
+function jitterDelay() {
+  const delay = Math.floor(Math.random() * 100);
+  return new Promise((resolve) => window.setTimeout(resolve, delay));
+}
+
 export async function runRefresh({ settings, onSourceUpdate }: RefreshOptions): Promise<RefreshReport> {
   const start = Date.now();
-  const enabled = getEnabledSources(settings);
-  const ticketmasterSources = enabled.filter((source) => source.kind === 'ticketmaster');
+  const enabledSources = getEnabledSources(settings);
 
   const sourceResults: SourceRunResult[] = [];
-  const collectedRawEvents: Event[] = [];
+  const allRawEvents: RawEvent[] = [];
 
-  await runWithConcurrency(ticketmasterSources, 4, async (source) => {
+  await runWithConcurrency(enabledSources, 4, async (source) => {
+    await jitterDelay();
+
     const result = createSourceResult(source);
     sourceResults.push(result);
 
-    if (!settings.ticketmasterApiKey) {
-      result.ok = false;
-      result.errorStage = 'fetch';
-      result.errorMessage = 'no Ticketmaster API key set';
-      result.durationMs = Date.now() - result.startedAt;
-      onSourceUpdate?.(result);
-      return;
-    }
-
     try {
-      const fetched = await fetchTicketmasterEvents(source, settings.ticketmasterApiKey);
-      result.httpStatus = fetched.status;
-      result.proxyUsed = 'direct';
-      result.rawEvents = fetched.rawEvents.length;
+      const rawEvents = await fetchSourceRawEvents(source, settings, result);
+      result.rawEvents = rawEvents.length;
 
-      const filtered = fetched.rawEvents.filter((event) => inRefreshWindow(event.startUtc));
+      const filtered = rawEvents.filter((event) => inRefreshWindow(event.startUtc));
       result.filteredEvents = filtered.length;
-      result.rawBytes = JSON.stringify(fetched.rawEvents).length;
       result.ok = true;
-
-      const normalized = normalizeRawEvents(filtered);
-      collectedRawEvents.push(...normalized);
+      allRawEvents.push(...filtered);
     } catch (error) {
       result.ok = false;
-      result.errorStage = 'fetch';
+      result.errorStage = source.kind === 'ticketmaster' ? 'fetch' : 'extract';
       result.errorMessage = sanitizeError(error, settings);
     }
 
@@ -137,7 +161,8 @@ export async function runRefresh({ settings, onSourceUpdate }: RefreshOptions): 
     onSourceUpdate?.(result);
   });
 
-  const deduped = dedupeEvents(collectedRawEvents);
+  const normalized = normalizeRawEvents(allRawEvents);
+  const deduped = dedupeEvents(normalized);
 
   const currentEvents = await db.events.toArray();
   const currentMap = new Map(currentEvents.map((event) => [event.id, event]));
@@ -204,7 +229,7 @@ export async function runRefresh({ settings, onSourceUpdate }: RefreshOptions): 
     durationMs: end - start,
     sources: sourceResults.sort((a, b) => a.sourceName.localeCompare(b.sourceName)),
     totals: {
-      sourcesAttempted: ticketmasterSources.length,
+      sourcesAttempted: enabledSources.length,
       sourcesOk: sourceResults.filter((result) => result.ok).length,
       rawEvents: sourceResults.reduce((sum, result) => sum + (result.rawEvents ?? 0), 0),
       afterDedupe: nextEvents.length,

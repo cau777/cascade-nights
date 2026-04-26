@@ -1,4 +1,4 @@
-import type { Event } from '../types';
+import type { City, Event } from '../types';
 
 const GENERATE_MODEL = 'models/gemini-2.5-flash';
 const EMBED_MODEL = 'models/gemini-embedding-001';
@@ -8,6 +8,27 @@ interface EmbedResponse {
   embeddings?: Array<{
     values?: number[];
   }>;
+}
+
+interface ExtractedEvent {
+  title?: string;
+  startUtc?: string;
+  endUtc?: string;
+  venue?: string;
+  url?: string;
+  description?: string;
+  price?: string;
+  genre?: string;
+  imageUrl?: string;
+}
+
+interface ExtractInput {
+  apiKey: string;
+  html: string;
+  city: City;
+  defaultVenue: string;
+  pageUrl: string;
+  tz: string;
 }
 
 const queryEmbeddingCache = new Map<string, { expiresAt: number; embedding: number[] }>();
@@ -59,6 +80,92 @@ export async function testGeminiApiKey(apiKey: string): Promise<void> {
 
   if (!response.ok) {
     throw new Error(`${response.status}: Gemini API test failed`);
+  }
+}
+
+export async function extractEventsFromHtml({
+  apiKey,
+  html,
+  city,
+  defaultVenue,
+  pageUrl,
+  tz,
+}: ExtractInput): Promise<ExtractedEvent[]> {
+  const now = new Date();
+  const plus14 = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+  const todayIso = now.toISOString();
+  const plus14Iso = plus14.toISOString();
+
+  const prompt = [
+    'You are extracting upcoming events from the HTML of a venue or listings page.',
+    'Return ONLY a JSON array matching the provided schema. No prose, no fences.',
+    '',
+    'Rules:',
+    `- Only include events whose start datetime is between ${todayIso} and ${plus14Iso}.`,
+    '- If start time is missing, use 20:00 local time.',
+    `- The page's local timezone is ${tz}. Convert all times to UTC ISO 8601.`,
+    '- Skip events with no title or no parseable date.',
+    `- venue: use the venue name from the page; if not present, fall back to "${defaultVenue}".`,
+    `- url: prefer a direct event-detail URL from the page; fall back to "${pageUrl}".`,
+    '- description: <= 280 chars, plain text, no HTML.',
+    '- genre: best guess from text ("rock", "indie", "comedy", "theatre", etc.) or "" if unsure.',
+    '- price: free-form text exactly as it appears, or "" if not stated.',
+    `- City is ${city}.`,
+    '',
+    'HTML:',
+    html,
+  ].join('\n');
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/${GENERATE_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const response = await fetchWithBackoff(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              title: { type: 'STRING' },
+              startUtc: { type: 'STRING' },
+              endUtc: { type: 'STRING' },
+              venue: { type: 'STRING' },
+              url: { type: 'STRING' },
+              description: { type: 'STRING' },
+              price: { type: 'STRING' },
+              genre: { type: 'STRING' },
+              imageUrl: { type: 'STRING' },
+            },
+            required: ['title', 'startUtc', 'venue'],
+          },
+        },
+      },
+    }),
+  });
+
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(sanitizeErrorMessage(`Gemini extraction failed (${response.status}): ${body}`, apiKey));
+  }
+
+  const payload = await response.json();
+  const text = payload.candidates?.[0]?.content?.parts?.[0]?.text;
+
+  if (!text) {
+    return [];
+  }
+
+  try {
+    const parsed = JSON.parse(text) as ExtractedEvent[];
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    return parsed;
+  } catch {
+    return [];
   }
 }
 

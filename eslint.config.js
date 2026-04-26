@@ -27,6 +27,7 @@ export default [
         URL: 'readonly',
         RequestInit: 'readonly',
         Response: 'readonly',
+        AbortSignal: 'readonly',
       },
     },
     plugins: {
