@@ -7,13 +7,22 @@ import { embedEventDocuments, getEventEmbeddingText } from './gemini';
 import { normalizeRawEvents } from './normalize';
 import { fetchViaProxy } from './proxy';
 import { loadSettings, saveSettings } from './settings';
-import { fetchTicketmasterEvents } from './ticketmaster';
+import { fetchTicketmasterEvents, sanitizeTicketmasterErrorMessage } from './ticketmaster';
 import { dayjs } from './time';
 import type { Event, RawEvent, RefreshReport, Settings, SourceDef, SourceRunResult } from '../types';
 
 interface RefreshOptions {
   settings: Settings;
   onSourceUpdate?: (result: SourceRunResult) => void;
+}
+
+class SourceStageError extends Error {
+  stage: 'fetch' | 'extract' | 'normalize';
+
+  constructor(stage: 'fetch' | 'extract' | 'normalize', message: string) {
+    super(message);
+    this.stage = stage;
+  }
 }
 
 function runWithConcurrency<T>(items: T[], concurrency: number, worker: (item: T) => Promise<void>) {
@@ -30,6 +39,43 @@ function runWithConcurrency<T>(items: T[], concurrency: number, worker: (item: T
   });
 
   return Promise.all(runners);
+}
+
+function createSemaphore(limit: number) {
+  let active = 0;
+  const queue: Array<() => void> = [];
+
+  const acquire = async () => {
+    if (active < limit) {
+      active += 1;
+      return;
+    }
+
+    await new Promise<void>((resolve) => {
+      queue.push(resolve);
+    });
+
+    active += 1;
+  };
+
+  const release = () => {
+    active = Math.max(0, active - 1);
+    const next = queue.shift();
+    if (next) {
+      next();
+    }
+  };
+
+  return {
+    async run<T>(task: () => Promise<T>): Promise<T> {
+      await acquire();
+      try {
+        return await task();
+      } finally {
+        release();
+      }
+    },
+  };
 }
 
 function inRefreshWindow(startUtc: string): boolean {
@@ -96,33 +142,63 @@ function reuseEmbedding(existing: Event | undefined, event: Event): Event {
   };
 }
 
-async function fetchSourceRawEvents(source: SourceDef, settings: Settings, result: SourceRunResult) {
+async function fetchSourceRawEvents(
+  source: SourceDef,
+  settings: Settings,
+  result: SourceRunResult,
+  extractionSemaphore: ReturnType<typeof createSemaphore>,
+): Promise<RawEvent[]> {
   if (source.kind === 'ticketmaster') {
     if (!settings.ticketmasterApiKey) {
-      throw new Error('no Ticketmaster API key set');
+      throw new SourceStageError('fetch', 'no Ticketmaster API key set');
     }
 
-    const fetched = await fetchTicketmasterEvents(source, settings.ticketmasterApiKey);
-    result.httpStatus = fetched.status;
-    result.proxyUsed = 'direct';
-    result.rawBytes = JSON.stringify(fetched.rawEvents).length;
-    return fetched.rawEvents;
+    try {
+      const fetched = await fetchTicketmasterEvents(source, settings.ticketmasterApiKey, settings.proxies);
+      result.httpStatus = fetched.status;
+      result.proxyUsed = fetched.proxyUsed;
+      result.proxyAttempts = fetched.proxyAttempts;
+      result.rawBytes = JSON.stringify(fetched.rawEvents).length;
+      return fetched.rawEvents;
+    } catch (error) {
+      const message = sanitizeTicketmasterErrorMessage(
+        error instanceof Error ? error.message : String(error),
+        settings.ticketmasterApiKey,
+      );
+      throw new SourceStageError('fetch', message);
+    }
   }
 
   if (!settings.geminiApiKey) {
-    throw new Error('no Gemini API key set');
+    throw new SourceStageError('extract', 'no Gemini API key set');
   }
 
-  const fetched = await fetchViaProxy(source.url);
-  result.httpStatus = fetched.status;
-  result.proxyUsed = fetched.proxy;
-  result.proxyAttempts = fetched.attempts;
-  result.rawBytes = fetched.text.length;
+  let fetchedHtml: Awaited<ReturnType<typeof fetchViaProxy>>;
+  try {
+    fetchedHtml = await fetchViaProxy(source.url, {
+      proxies: settings.proxies,
+      minBodyLength: 200,
+      redactions: [settings.geminiApiKey, settings.ticketmasterApiKey],
+    });
+  } catch (error) {
+    throw new SourceStageError('fetch', error instanceof Error ? error.message : String(error));
+  }
 
-  const extracted = await extractRawEventsFromHtml(source, fetched.text, settings.geminiApiKey);
-  result.extractorTokensIn = extracted.tokensIn;
-  result.extractorTokensOut = extracted.tokensOut;
-  return extracted.events;
+  result.httpStatus = fetchedHtml.status;
+  result.proxyUsed = fetchedHtml.proxy;
+  result.proxyAttempts = fetchedHtml.attempts;
+  result.rawBytes = fetchedHtml.text.length;
+
+  try {
+    const extracted = await extractionSemaphore.run(() =>
+      extractRawEventsFromHtml(source, fetchedHtml.text, settings.geminiApiKey),
+    );
+    result.extractorTokensIn = extracted.tokensIn;
+    result.extractorTokensOut = extracted.tokensOut;
+    return extracted.events;
+  } catch (error) {
+    throw new SourceStageError('extract', error instanceof Error ? error.message : String(error));
+  }
 }
 
 function jitterDelay() {
@@ -133,6 +209,7 @@ function jitterDelay() {
 export async function runRefresh({ settings, onSourceUpdate }: RefreshOptions): Promise<RefreshReport> {
   const start = Date.now();
   const enabledSources = getEnabledSources(settings);
+  const extractionSemaphore = createSemaphore(1);
 
   const sourceResults: SourceRunResult[] = [];
   const allRawEvents: RawEvent[] = [];
@@ -144,7 +221,7 @@ export async function runRefresh({ settings, onSourceUpdate }: RefreshOptions): 
     sourceResults.push(result);
 
     try {
-      const rawEvents = await fetchSourceRawEvents(source, settings, result);
+      const rawEvents = await fetchSourceRawEvents(source, settings, result, extractionSemaphore);
       result.rawEvents = rawEvents.length;
 
       const filtered = rawEvents.filter((event) => inRefreshWindow(event.startUtc));
@@ -153,7 +230,7 @@ export async function runRefresh({ settings, onSourceUpdate }: RefreshOptions): 
       allRawEvents.push(...filtered);
     } catch (error) {
       result.ok = false;
-      result.errorStage = source.kind === 'ticketmaster' ? 'fetch' : 'extract';
+      result.errorStage = error instanceof SourceStageError ? error.stage : 'fetch';
       result.errorMessage = sanitizeError(error, settings);
     }
 

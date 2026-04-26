@@ -8,7 +8,20 @@ Cascade Nights is a personal PNW events aggregator for Vancouver, BC and Seattle
 2. Get a Ticketmaster Discovery API key at https://developer.ticketmaster.com/.
 3. Open the app and go to Settings.
 4. Paste both keys, click Save for each, then optionally click Test.
-5. Go to Discover and click Refresh.
+5. Configure proxies in Settings (see Proxy Configuration below).
+6. Go to Discover and click Refresh.
+
+## Proxy Configuration
+
+The app now supports a configurable ordered proxy list in Settings.
+
+- `Query URL` mode: proxy endpoint receives `encodeURIComponent(url)` appended to endpoint.
+- `Path URL` mode: proxy endpoint receives raw target URL appended.
+- `POST JSON` mode: proxy endpoint is called with `POST { "url": "..." }`.
+
+For Ticketmaster, configure at least one enabled `POST JSON` proxy to avoid exposing your API key in request URLs.
+
+The repository includes a Cloudflare Worker example at `cloudflare-proxy/pnw-events-proxy/src/index.js` that supports this mode.
 
 ## Custom Domain (Optional)
 

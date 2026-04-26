@@ -148,7 +148,7 @@ export function SettingsView({ settings, onSettingsChange }: SettingsViewProps) 
             label="Ticketmaster API key"
             value={settings.ticketmasterApiKey}
             onSave={(ticketmasterApiKey) => update({ ticketmasterApiKey })}
-            onTest={testTicketmasterApiKey}
+            onTest={(apiKey) => testTicketmasterApiKey(apiKey, settings.proxies)}
           />
         </Stack>
       </Card>

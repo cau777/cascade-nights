@@ -33,6 +33,28 @@ interface ExtractInput {
 
 const queryEmbeddingCache = new Map<string, { expiresAt: number; embedding: number[] }>();
 
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function parseRetryAfterMs(value: string | null): number | null {
+  if (!value) {
+    return null;
+  }
+
+  const asSeconds = Number(value);
+  if (Number.isFinite(asSeconds)) {
+    return Math.max(0, asSeconds) * 1000;
+  }
+
+  const asDate = Date.parse(value);
+  if (Number.isFinite(asDate)) {
+    return Math.max(0, asDate - Date.now());
+  }
+
+  return null;
+}
+
 async function fetchWithBackoff(url: string, init: RequestInit, retries = 3): Promise<Response> {
   let delay = 2000;
   let lastResponse: Response | null = null;
@@ -45,11 +67,16 @@ async function fetchWithBackoff(url: string, init: RequestInit, retries = 3): Pr
       return response;
     }
 
-    if (![429, 500, 502, 503, 504].includes(response.status) || attempt === retries) {
+    const retriable = [429, 500, 502, 503, 504].includes(response.status);
+    if (!retriable || attempt === retries) {
       return response;
     }
 
-    await new Promise((resolve) => window.setTimeout(resolve, delay));
+    const retryAfterMs = parseRetryAfterMs(response.headers.get('Retry-After'));
+    const jitter = Math.floor(Math.random() * 600);
+    const sleepMs = retryAfterMs ?? delay + jitter;
+
+    await wait(sleepMs);
     delay *= 2;
   }
 
@@ -60,14 +87,21 @@ function sanitizeErrorMessage(message: string, apiKey: string): string {
   return message.replaceAll(apiKey, '***');
 }
 
+function geminiHeaders(apiKey: string): HeadersInit {
+  return {
+    'Content-Type': 'application/json',
+    'x-goog-api-key': apiKey,
+  };
+}
+
 export async function testGeminiApiKey(apiKey: string): Promise<void> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/${GENERATE_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/${GENERATE_MODEL}:generateContent`;
 
   const response = await fetchWithBackoff(
     url,
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: geminiHeaders(apiKey),
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: 'ok' }] }],
         generationConfig: {
@@ -116,10 +150,10 @@ export async function extractEventsFromHtml({
     html,
   ].join('\n');
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/${GENERATE_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/${GENERATE_MODEL}:generateContent`;
   const response = await fetchWithBackoff(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: geminiHeaders(apiKey),
     body: JSON.stringify({
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       generationConfig: {
@@ -148,6 +182,9 @@ export async function extractEventsFromHtml({
 
   if (!response.ok) {
     const body = await response.text();
+    if (response.status === 429) {
+      throw new Error('rate limited, try again later');
+    }
     throw new Error(sanitizeErrorMessage(`Gemini extraction failed (${response.status}): ${body}`, apiKey));
   }
 
@@ -176,10 +213,10 @@ function buildEmbeddingText(event: Pick<Event, 'title' | 'venue' | 'city' | 'des
 }
 
 async function batchEmbedTexts(apiKey: string, texts: string[], taskType: 'RETRIEVAL_DOCUMENT' | 'RETRIEVAL_QUERY') {
-  const url = `https://generativelanguage.googleapis.com/v1beta/${EMBED_MODEL}:batchEmbedContents?key=${encodeURIComponent(apiKey)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/${EMBED_MODEL}:batchEmbedContents`;
   const response = await fetchWithBackoff(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: geminiHeaders(apiKey),
     body: JSON.stringify({
       requests: texts.map((text) => ({
         model: EMBED_MODEL,
@@ -192,6 +229,9 @@ async function batchEmbedTexts(apiKey: string, texts: string[], taskType: 'RETRI
 
   if (!response.ok) {
     const body = await response.text();
+    if (response.status === 429) {
+      throw new Error('rate limited, try again later');
+    }
     throw new Error(sanitizeErrorMessage(`Gemini embedding failed (${response.status}): ${body}`, apiKey));
   }
 
