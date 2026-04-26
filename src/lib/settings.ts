@@ -1,14 +1,31 @@
 import { SOURCES } from '../config/sources';
 import { SETTINGS_KEY } from '../config/constants';
-import type { Settings } from '../types';
+import type { ProxyConfig, Settings } from '../types';
+import { DEFAULT_PROXIES } from './proxy';
 
 const DEFAULTS: Settings = {
   geminiApiKey: '',
   ticketmasterApiKey: '',
   enabledCities: ['vancouver', 'seattle'],
   enabledSourceIds: SOURCES.filter((s) => s.enabledByDefault).map((s) => s.id),
+  proxies: DEFAULT_PROXIES,
   lastRefreshAt: null,
 };
+
+function mergeProxies(partialProxies?: ProxyConfig[]): ProxyConfig[] {
+  const partial = partialProxies ?? [];
+  const partialMap = new Map(partial.map((proxy) => [proxy.id, proxy]));
+
+  const merged = DEFAULT_PROXIES.map((proxy) => partialMap.get(proxy.id) ?? proxy);
+
+  for (const proxy of partial) {
+    if (!merged.some((item) => item.id === proxy.id)) {
+      merged.push(proxy);
+    }
+  }
+
+  return merged;
+}
 
 function mergeSettings(partial?: Partial<Settings>): Settings {
   const defaultSourceIds = SOURCES.filter((s) => s.enabledByDefault).map((s) => s.id);
@@ -18,6 +35,7 @@ function mergeSettings(partial?: Partial<Settings>): Settings {
     ...DEFAULTS,
     ...partial,
     enabledSourceIds: Array.from(mergedEnabled),
+    proxies: mergeProxies(partial?.proxies),
   };
 }
 
@@ -55,6 +73,10 @@ export function maskKey(value: string): string {
   }
 
   return `${'•'.repeat(Math.max(0, value.length - 4))}${value.slice(-4)}`;
+}
+
+export function resetProxiesToDefaults(): ProxyConfig[] {
+  return DEFAULT_PROXIES;
 }
 
 export { DEFAULTS };

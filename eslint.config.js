@@ -6,7 +6,7 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 
 export default [
   {
-    ignores: ['dist/**', 'node_modules/**'],
+    ignores: ['dist/**', 'node_modules/**', 'cloudflare-proxy/**'],
   },
   js.configs.recommended,
   {
@@ -28,6 +28,7 @@ export default [
         RequestInit: 'readonly',
         Response: 'readonly',
         AbortSignal: 'readonly',
+        AbortController: 'readonly',
       },
     },
     plugins: {

@@ -2,6 +2,16 @@ export type City = 'vancouver' | 'seattle';
 
 export type SourceKind = 'ticketmaster' | 'venue_html' | 'listing_html';
 
+export type ProxyMode = 'query' | 'path' | 'post_json';
+
+export interface ProxyConfig {
+  id: string;
+  name: string;
+  endpoint: string;
+  mode: ProxyMode;
+  enabled: boolean;
+}
+
 export interface SourceDef {
   id: string;
   city: City;
@@ -37,6 +47,7 @@ export interface Settings {
   ticketmasterApiKey: string;
   enabledCities: City[];
   enabledSourceIds: string[];
+  proxies: ProxyConfig[];
   lastRefreshAt: number | null;
 }
 
