@@ -5,6 +5,8 @@ import { EventList } from '../components/EventList';
 
 interface DiscoverViewProps {
   events: Event[];
+  trackedIds: Set<string>;
+  onToggleTrack: (eventId: string, nextTracked: boolean) => void;
 }
 
 function toggleCity(prev: City[], city: City, checked: boolean): City[] {
@@ -18,7 +20,7 @@ function toggleCity(prev: City[], city: City, checked: boolean): City[] {
   return prev.filter((value) => value !== city);
 }
 
-export function DiscoverView({ events }: DiscoverViewProps) {
+export function DiscoverView({ events, trackedIds, onToggleTrack }: DiscoverViewProps) {
   const [selectedCities, setSelectedCities] = useState<City[]>(['vancouver', 'seattle']);
 
   const filteredEvents = useMemo(
@@ -51,7 +53,7 @@ export function DiscoverView({ events }: DiscoverViewProps) {
       ) : filteredEvents.length === 0 ? (
         <Text c="dimmed">No events match. Try a different search.</Text>
       ) : (
-        <EventList events={filteredEvents} />
+        <EventList events={filteredEvents} trackedIds={trackedIds} onToggleTrack={onToggleTrack} />
       )}
     </Stack>
   );

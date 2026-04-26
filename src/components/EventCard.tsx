@@ -5,9 +5,11 @@ import { dayjs } from '../lib/time';
 
 interface EventCardProps {
   event: Event;
+  tracked?: boolean;
+  onToggleTrack?: (eventId: string, nextTracked: boolean) => void;
 }
 
-export function EventCard({ event }: EventCardProps) {
+export function EventCard({ event, tracked = false, onToggleTrack }: EventCardProps) {
   return (
     <Card withBorder>
       <Stack gap="sm">
@@ -38,8 +40,12 @@ export function EventCard({ event }: EventCardProps) {
         </Group>
 
         <Group justify="flex-end">
-          <Button size="xs" variant="default" disabled>
-            Track (Phase 3)
+          <Button
+            size="xs"
+            variant={tracked ? 'filled' : 'default'}
+            onClick={() => onToggleTrack?.(event.id, !tracked)}
+          >
+            {tracked ? 'Untrack' : 'Track'}
           </Button>
         </Group>
       </Stack>

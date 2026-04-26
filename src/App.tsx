@@ -11,7 +11,7 @@ import { DiscoverView } from './views/DiscoverView';
 import { SettingsView } from './views/SettingsView';
 import { StatsView } from './views/StatsView';
 import { TrackedView } from './views/TrackedView';
-import type { Event, RefreshReport } from './types';
+import type { Event, RefreshReport, TrackedRecord } from './types';
 
 type TopLevelTab = 'discover' | 'tracked' | 'stats' | 'settings';
 
@@ -24,7 +24,10 @@ export default function App() {
   const [now, setNow] = useState(() => Date.now());
 
   const events = useLiveValue<Event[]>(() => db.events.toArray(), []);
+  const tracked = useLiveValue<TrackedRecord[]>(() => db.tracked.toArray(), []);
   const reports = useLiveValue<RefreshReport[]>(() => db.reports.orderBy('startedAt').toArray(), []);
+
+  const trackedIds = useMemo(() => new Set(tracked.map((record) => record.eventId)), [tracked]);
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -40,6 +43,14 @@ export default function App() {
       setSettings(loadSettings());
     },
   });
+
+  const onToggleTrack = useCallback(async (eventId: string, nextTracked: boolean) => {
+    if (nextTracked) {
+      await db.tracked.put({ eventId, trackedAt: Date.now() });
+    } else {
+      await db.tracked.delete(eventId);
+    }
+  }, []);
 
   const lastRefreshLabel = useMemo(() => {
     if (!settings.lastRefreshAt) {
@@ -92,10 +103,10 @@ export default function App() {
             </Tabs.List>
 
             <Tabs.Panel value="discover" pt="md">
-              <DiscoverView events={events} />
+              <DiscoverView events={events} trackedIds={trackedIds} onToggleTrack={onToggleTrack} />
             </Tabs.Panel>
             <Tabs.Panel value="tracked" pt="md">
-              <TrackedView />
+              <TrackedView events={events} trackedIds={trackedIds} onToggleTrack={onToggleTrack} />
             </Tabs.Panel>
             <Tabs.Panel value="stats" pt="md">
               <StatsView reports={reports} />
