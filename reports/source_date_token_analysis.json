@@ -1,0 +1,181 @@
+{
+  "generatedAt": "2026-04-26T18:10:59.901Z",
+  "analysis": [
+    {
+      "name": "Commodore Ballroom",
+      "url": "https://www.commodoreballroom.com/shows",
+      "status": 200,
+      "bytes": 433976,
+      "durationMs": 503,
+      "rawDateTokens": 474,
+      "postStripDateTokens": 0,
+      "lostByStrip": 474,
+      "ldJsonScripts": 72
+    },
+    {
+      "name": "Daily Hive Vancouver",
+      "url": "https://dailyhive.com/vancouver/events",
+      "status": 404,
+      "bytes": 17989,
+      "durationMs": 729,
+      "rawDateTokens": 0,
+      "postStripDateTokens": 0,
+      "lostByStrip": 0,
+      "ldJsonScripts": 1
+    },
+    {
+      "name": "Destination Vancouver",
+      "url": "https://www.destinationvancouver.com/events/",
+      "status": 200,
+      "bytes": 1198863,
+      "durationMs": 1034,
+      "rawDateTokens": 870,
+      "postStripDateTokens": 0,
+      "lostByStrip": 870,
+      "ldJsonScripts": 2
+    },
+    {
+      "name": "Do206",
+      "url": "https://do206.com/events",
+      "status": 200,
+      "bytes": 197654,
+      "durationMs": 11574,
+      "rawDateTokens": 112,
+      "postStripDateTokens": 1,
+      "lostByStrip": 111,
+      "ldJsonScripts": 0
+    },
+    {
+      "name": "Fox Cabaret",
+      "url": "https://www.foxcabaret.com/calendar",
+      "status": 404,
+      "bytes": 75647,
+      "durationMs": 451,
+      "rawDateTokens": 0,
+      "postStripDateTokens": 0,
+      "lostByStrip": 0,
+      "ldJsonScripts": 1
+    },
+    {
+      "name": "Georgia Straight",
+      "url": "https://www.straight.com/listings",
+      "status": 200,
+      "bytes": 46367,
+      "durationMs": 1078,
+      "rawDateTokens": 13,
+      "postStripDateTokens": 12,
+      "lostByStrip": 1,
+      "ldJsonScripts": 0
+    },
+    {
+      "name": "Hollywood Theatre",
+      "url": "https://hollywoodtheatre.ca/upcoming-events/",
+      "status": 404,
+      "bytes": 5380,
+      "durationMs": 426,
+      "rawDateTokens": 1,
+      "postStripDateTokens": 0,
+      "lostByStrip": 1,
+      "ldJsonScripts": 0
+    },
+    {
+      "name": "Moore Theatre",
+      "url": "https://www.stgpresents.org/moore",
+      "status": 200,
+      "bytes": 650125,
+      "durationMs": 1218,
+      "rawDateTokens": 21,
+      "postStripDateTokens": 0,
+      "lostByStrip": 21,
+      "ldJsonScripts": 3
+    },
+    {
+      "name": "Neptune Theatre",
+      "url": "https://www.stgpresents.org/neptune",
+      "status": 200,
+      "bytes": 253979,
+      "durationMs": 513,
+      "rawDateTokens": 9,
+      "postStripDateTokens": 0,
+      "lostByStrip": 9,
+      "ldJsonScripts": 0
+    },
+    {
+      "name": "Neumos",
+      "url": "https://www.neumos.com/events",
+      "status": 200,
+      "bytes": 35822,
+      "durationMs": 272,
+      "rawDateTokens": 12,
+      "postStripDateTokens": 12,
+      "lostByStrip": 0,
+      "ldJsonScripts": 1
+    },
+    {
+      "name": "Paramount Theatre",
+      "url": "https://www.stgpresents.org/paramount",
+      "status": 200,
+      "bytes": 255067,
+      "durationMs": 656,
+      "rawDateTokens": 9,
+      "postStripDateTokens": 0,
+      "lostByStrip": 9,
+      "ldJsonScripts": 0
+    },
+    {
+      "name": "The Crocodile",
+      "url": "https://www.thecrocodile.com/events",
+      "status": 404,
+      "bytes": 707168,
+      "durationMs": 420,
+      "rawDateTokens": 1,
+      "postStripDateTokens": 0,
+      "lostByStrip": 1,
+      "ldJsonScripts": 3
+    },
+    {
+      "name": "The Showbox",
+      "url": "https://www.showboxpresents.com/shows",
+      "status": 404,
+      "bytes": 35348,
+      "durationMs": 249,
+      "rawDateTokens": 0,
+      "postStripDateTokens": 0,
+      "lostByStrip": 0,
+      "ldJsonScripts": 1
+    },
+    {
+      "name": "The Stranger",
+      "url": "https://www.thestranger.com/events",
+      "status": 200,
+      "bytes": 236326,
+      "durationMs": 172,
+      "rawDateTokens": 135,
+      "postStripDateTokens": 26,
+      "lostByStrip": 109,
+      "ldJsonScripts": 2
+    },
+    {
+      "name": "Visit Seattle",
+      "url": "https://visitseattle.org/events/",
+      "status": 200,
+      "bytes": 281349,
+      "durationMs": 958,
+      "rawDateTokens": 11,
+      "postStripDateTokens": 0,
+      "lostByStrip": 11,
+      "ldJsonScripts": 1
+    },
+    {
+      "name": "Vogue Theatre",
+      "url": "https://voguetheatre.com/events/",
+      "status": 200,
+      "bytes": 16266,
+      "durationMs": 213,
+      "rawDateTokens": 1,
+      "postStripDateTokens": 0,
+      "lostByStrip": 1,
+      "ldJsonScripts": 0
+    }
+  ]
+}
