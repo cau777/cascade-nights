@@ -3,6 +3,7 @@ import type { City, Event } from '../types';
 const GENERATE_MODEL = 'models/gemini-2.5-flash';
 const EMBED_MODEL = 'models/gemini-embedding-001';
 const EMBED_DIM = 768;
+const GEMINI_REQUEST_SPACING_MS = 1500;
 
 interface EmbedResponse {
   embeddings?: Array<{
@@ -32,6 +33,7 @@ interface ExtractInput {
 }
 
 const queryEmbeddingCache = new Map<string, { expiresAt: number; embedding: number[] }>();
+let nextGeminiRequestAt = 0;
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
@@ -55,32 +57,73 @@ function parseRetryAfterMs(value: string | null): number | null {
   return null;
 }
 
-async function fetchWithBackoff(url: string, init: RequestInit, retries = 3): Promise<Response> {
+async function waitForGeminiSlot() {
+  const now = Date.now();
+  if (now < nextGeminiRequestAt) {
+    await wait(nextGeminiRequestAt - now);
+  }
+}
+
+function reserveNextGeminiSlot() {
+  nextGeminiRequestAt = Date.now() + GEMINI_REQUEST_SPACING_MS;
+}
+
+function logFinalError(scope: string, message: string) {
+  console.error(`[gemini] ${scope}: ${message}`);
+}
+
+async function fetchWithBackoff(
+  scope: string,
+  url: string,
+  init: RequestInit,
+  retries = 3,
+): Promise<Response> {
   let delay = 2000;
   let lastResponse: Response | null = null;
+  let lastThrown: unknown;
 
   for (let attempt = 0; attempt <= retries; attempt += 1) {
-    const response = await fetch(url, init);
-    lastResponse = response;
+    try {
+      await waitForGeminiSlot();
+      const response = await fetch(url, init);
+      reserveNextGeminiSlot();
+      lastResponse = response;
 
-    if (response.ok) {
-      return response;
+      if (response.ok) {
+        return response;
+      }
+
+      const retriable = [429, 500, 502, 503, 504].includes(response.status);
+      if (!retriable || attempt === retries) {
+        logFinalError(scope, `HTTP ${response.status} after ${attempt + 1} attempt(s)`);
+        return response;
+      }
+
+      const retryAfterMs = parseRetryAfterMs(response.headers.get('Retry-After'));
+      const jitter = Math.floor(Math.random() * 600);
+      const sleepMs = retryAfterMs ?? delay + jitter;
+      await wait(sleepMs);
+      delay *= 2;
+    } catch (error) {
+      lastThrown = error;
+
+      if (attempt === retries) {
+        const message = error instanceof Error ? error.message : String(error);
+        logFinalError(scope, `${message} after ${attempt + 1} attempt(s)`);
+        throw error;
+      }
+
+      const jitter = Math.floor(Math.random() * 600);
+      await wait(delay + jitter);
+      delay *= 2;
     }
-
-    const retriable = [429, 500, 502, 503, 504].includes(response.status);
-    if (!retriable || attempt === retries) {
-      return response;
-    }
-
-    const retryAfterMs = parseRetryAfterMs(response.headers.get('Retry-After'));
-    const jitter = Math.floor(Math.random() * 600);
-    const sleepMs = retryAfterMs ?? delay + jitter;
-
-    await wait(sleepMs);
-    delay *= 2;
   }
 
-  return lastResponse as Response;
+  if (lastResponse) {
+    return lastResponse;
+  }
+
+  throw (lastThrown as Error);
 }
 
 function sanitizeErrorMessage(message: string, apiKey: string): string {
@@ -98,6 +141,7 @@ export async function testGeminiApiKey(apiKey: string): Promise<void> {
   const url = `https://generativelanguage.googleapis.com/v1beta/${GENERATE_MODEL}:generateContent`;
 
   const response = await fetchWithBackoff(
+    'test-key',
     url,
     {
       method: 'POST',
@@ -151,7 +195,7 @@ export async function extractEventsFromHtml({
   ].join('\n');
 
   const url = `https://generativelanguage.googleapis.com/v1beta/${GENERATE_MODEL}:generateContent`;
-  const response = await fetchWithBackoff(url, {
+  const response = await fetchWithBackoff('extract', url, {
     method: 'POST',
     headers: geminiHeaders(apiKey),
     body: JSON.stringify({
@@ -214,7 +258,7 @@ function buildEmbeddingText(event: Pick<Event, 'title' | 'venue' | 'city' | 'des
 
 async function batchEmbedTexts(apiKey: string, texts: string[], taskType: 'RETRIEVAL_DOCUMENT' | 'RETRIEVAL_QUERY') {
   const url = `https://generativelanguage.googleapis.com/v1beta/${EMBED_MODEL}:batchEmbedContents`;
-  const response = await fetchWithBackoff(url, {
+  const response = await fetchWithBackoff('embed', url, {
     method: 'POST',
     headers: geminiHeaders(apiKey),
     body: JSON.stringify({
