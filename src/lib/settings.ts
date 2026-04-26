@@ -3,24 +3,42 @@ import { SETTINGS_KEY } from '../config/constants';
 import type { ProxyConfig, Settings } from '../types';
 import { DEFAULT_PROXIES } from './proxy';
 
+function cloneProxy(proxy: ProxyConfig): ProxyConfig {
+  return { ...proxy };
+}
+
 const DEFAULTS: Settings = {
   geminiApiKey: '',
   ticketmasterApiKey: '',
   enabledCities: ['vancouver', 'seattle'],
   enabledSourceIds: SOURCES.filter((s) => s.enabledByDefault).map((s) => s.id),
-  proxies: DEFAULT_PROXIES,
+  proxies: DEFAULT_PROXIES.map(cloneProxy),
   lastRefreshAt: null,
 };
 
 function mergeProxies(partialProxies?: ProxyConfig[]): ProxyConfig[] {
-  const partial = partialProxies ?? [];
-  const partialMap = new Map(partial.map((proxy) => [proxy.id, proxy]));
+  const partial = (partialProxies ?? []).map(cloneProxy);
+  if (partial.length === 0) {
+    return DEFAULT_PROXIES.map(cloneProxy);
+  }
 
-  const merged = DEFAULT_PROXIES.map((proxy) => partialMap.get(proxy.id) ?? proxy);
+  const defaultById = new Map(DEFAULT_PROXIES.map((proxy) => [proxy.id, proxy]));
 
-  for (const proxy of partial) {
-    if (!merged.some((item) => item.id === proxy.id)) {
-      merged.push(proxy);
+  // Preserve user-defined order from stored settings.
+  const merged = partial.map((proxy) => {
+    const defaultProxy = defaultById.get(proxy.id);
+    if (!defaultProxy) {
+      return proxy;
+    }
+
+    // Keep user-tweaked fields while inheriting any new default fields.
+    return { ...defaultProxy, ...proxy };
+  });
+
+  // Add newly introduced default proxies that do not exist in stored settings.
+  for (const defaultProxy of DEFAULT_PROXIES) {
+    if (!merged.some((proxy) => proxy.id === defaultProxy.id)) {
+      merged.push(cloneProxy(defaultProxy));
     }
   }
 
@@ -42,14 +60,14 @@ function mergeSettings(partial?: Partial<Settings>): Settings {
 export function loadSettings(): Settings {
   const raw = localStorage.getItem(SETTINGS_KEY);
   if (!raw) {
-    return DEFAULTS;
+    return mergeSettings();
   }
 
   try {
     const parsed = JSON.parse(raw) as Partial<Settings>;
     return mergeSettings(parsed);
   } catch {
-    return DEFAULTS;
+    return mergeSettings();
   }
 }
 
@@ -76,7 +94,7 @@ export function maskKey(value: string): string {
 }
 
 export function resetProxiesToDefaults(): ProxyConfig[] {
-  return DEFAULT_PROXIES;
+  return DEFAULT_PROXIES.map(cloneProxy);
 }
 
 export { DEFAULTS };
