@@ -1,7 +1,7 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import type { City, Event } from '../types';
 
-const EXTRACT_MODEL = 'gpt-4.1-mini';
+const EXTRACT_MODEL = 'gpt-5.4-nano';
 const EMBED_MODEL = 'text-embedding-3-small';
 const EMBED_DIM = 768;
 const OPENAI_REQUEST_SPACING_MS = 1200;
