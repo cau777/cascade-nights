@@ -56,7 +56,7 @@ With a stable keystore, installs are in-place upgrades, so settings/events persi
 
 ## App Setup
 
-1. Get a Gemini API key at https://aistudio.google.com/apikey.
+1. Get an OpenAI API key at https://platform.openai.com/api-keys.
 2. Get a Ticketmaster Discovery API key at https://developer.ticketmaster.com/.
 3. Open Settings in the app.
 4. Paste both keys, Save, and optionally Test.
