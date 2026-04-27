@@ -17,7 +17,13 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <MantineProvider defaultColorScheme="dark" theme={appTheme}>
-        <Notifications />
+        <Notifications
+          styles={{
+            root: {
+              paddingTop: 'env(safe-area-inset-top, 0px)',
+            },
+          }}
+        />
         <App />
       </MantineProvider>
     </QueryClientProvider>

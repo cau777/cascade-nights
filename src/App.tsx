@@ -12,6 +12,8 @@ import { TrackedView } from './views/TrackedView';
 import type { Event, RefreshReport, TrackedRecord } from './types';
 
 type TopLevelTab = 'discover' | 'tracked' | 'stats' | 'settings';
+const SAFE_AREA_TOP = 'env(safe-area-inset-top, 0px)';
+const HEADER_HEIGHT = `calc(72px + ${SAFE_AREA_TOP})`;
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TopLevelTab>(() => {
@@ -63,8 +65,8 @@ export default function App() {
   }, []);
 
   return (
-    <AppShell padding="md" header={{ height: 72 }}>
-      <AppShell.Header>
+    <AppShell padding="md" header={{ height: HEADER_HEIGHT }}>
+      <AppShell.Header style={{ paddingTop: SAFE_AREA_TOP }}>
         <Container h="100%">
           <Group h="100%" justify="space-between">
             <div>
