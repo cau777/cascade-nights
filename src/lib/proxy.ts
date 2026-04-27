@@ -1,8 +1,5 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 
-const REQUEST_USER_AGENT =
-  'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36';
-
 export interface FetchPageResult {
   body: string;
   status: number;
@@ -44,9 +41,6 @@ export async function fetchPage(targetUrl: string, signal?: AbortSignal): Promis
     const nativeResponse = await CapacitorHttp.request({
       url: targetUrl,
       method: 'GET',
-      headers: {
-        'User-Agent': REQUEST_USER_AGENT,
-      },
       responseType: 'text',
     });
 
@@ -63,9 +57,6 @@ export async function fetchPage(targetUrl: string, signal?: AbortSignal): Promis
 
   const res = await fetch(targetUrl, {
     signal,
-    headers: {
-      'User-Agent': REQUEST_USER_AGENT,
-    },
   });
   const body = await res.text();
   console.info('[fetch] done', {
