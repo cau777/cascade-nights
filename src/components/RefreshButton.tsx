@@ -17,6 +17,7 @@ type SourceStatusState = Record<string, SourceRunResult>;
 type SourceStatusAction =
   | { type: 'reset' }
   | { type: 'upsert'; payload: SourceRunResult };
+const SAFE_AREA_TOP = 'env(safe-area-inset-top, 0px)';
 
 function reducer(state: SourceStatusState, action: SourceStatusAction): SourceStatusState {
   if (action.type === 'reset') {
@@ -90,6 +91,12 @@ export function RefreshButton({ settings, onSettingsRefresh, onViewStats }: Refr
         onClose={() => setDrawerOpened(false)}
         title="Refresh progress"
         position="right"
+        styles={{
+          content: {
+            top: SAFE_AREA_TOP,
+            height: `calc(100dvh - ${SAFE_AREA_TOP})`,
+          },
+        }}
       >
         <Stack>
           {sourceItems.length === 0 ? (
