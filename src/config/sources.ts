@@ -55,7 +55,7 @@ export const SOURCES: SourceDef[] = [
     name: 'Vogue Theatre',
     kind: 'venue_html',
     url: 'https://voguetheatre.com/events/',
-    renderMode: 'static',
+    renderMode: 'spa',
     enabledByDefault: true,
   },
   {
@@ -121,7 +121,7 @@ export const SOURCES: SourceDef[] = [
     name: 'The Crocodile',
     kind: 'venue_html',
     url: 'https://www.thecrocodile.com/',
-    renderMode: 'static',
+    renderMode: 'spa',
     enabledByDefault: true,
   },
   {
@@ -186,7 +186,7 @@ export const SOURCES: SourceDef[] = [
     name: 'Daily Hive Vancouver',
     kind: 'listing_html',
     url: 'https://dailyhive.com/vancouver/listed/events',
-    renderMode: 'static',
+    renderMode: 'spa',
     enabledByDefault: true,
   },
   {
@@ -195,7 +195,7 @@ export const SOURCES: SourceDef[] = [
     name: 'Destination Vancouver',
     kind: 'listing_html',
     url: 'https://www.destinationvancouver.com/events/',
-    renderMode: 'static',
+    renderMode: 'spa',
     enabledByDefault: true,
   },
   {
@@ -204,7 +204,7 @@ export const SOURCES: SourceDef[] = [
     name: 'The Stranger calendar',
     kind: 'listing_html',
     url: 'https://www.thestranger.com/events',
-    renderMode: 'static',
+    renderMode: 'spa',
     enabledByDefault: true,
   },
   {
