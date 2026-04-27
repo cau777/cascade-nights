@@ -308,6 +308,7 @@ export async function extractEventsFromHtml({
     '- description: <= 280 chars, plain text.',
     '- genre: best guess, or empty string if unknown.',
     '- price: exact page text if present, else empty string.',
+    '- imageUrl: include an absolute image URL when an event card/poster image is available; else empty string.',
     `- City is ${city}.`,
     '',
     'HTML:',

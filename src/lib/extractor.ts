@@ -72,6 +72,55 @@ function sourceTimezone(city: City): string {
   return city === 'vancouver' ? 'America/Vancouver' : 'America/Los_Angeles';
 }
 
+function toAbsoluteUrl(value: string | undefined, baseUrl: string): string | undefined {
+  if (!value) {
+    return undefined;
+  }
+
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.startsWith('data:')) {
+    return undefined;
+  }
+
+  try {
+    const absolute = new URL(trimmed, baseUrl).toString();
+    if (!absolute.startsWith('http://') && !absolute.startsWith('https://')) {
+      return undefined;
+    }
+    return absolute;
+  } catch {
+    return undefined;
+  }
+}
+
+function extractPageImageUrl(html: string, pageUrl: string): string | undefined {
+  const patterns = [
+    /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["'][^>]*>/i,
+    /<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["'][^>]*>/i,
+    /<meta[^>]+itemprop=["']image["'][^>]+content=["']([^"']+)["'][^>]*>/i,
+    /<link[^>]+rel=["']image_src["'][^>]+href=["']([^"']+)["'][^>]*>/i,
+    /<img[^>]+src=["']([^"']+)["'][^>]*>/i,
+  ];
+
+  for (const pattern of patterns) {
+    const match = html.match(pattern);
+    const candidate = toAbsoluteUrl(match?.[1], pageUrl);
+    if (candidate) {
+      return candidate;
+    }
+  }
+
+  return undefined;
+}
+
+function pickEventImageUrl(
+  imageUrlFromModel: string | undefined,
+  eventUrl: string,
+  pageImageUrl: string | undefined,
+): string | undefined {
+  return toAbsoluteUrl(imageUrlFromModel, eventUrl) ?? pageImageUrl;
+}
+
 function isValidRawEvent(event: Partial<RawEvent>): event is RawEvent {
   if (!event.title || !event.startUtc || !event.venue || !event.sourceId || !event.city) {
     return false;
@@ -88,6 +137,7 @@ export async function extractRawEventsFromHtml(
 ): Promise<{ events: RawEvent[]; tokensIn: number; tokensOut: number }> {
   const prepared = preprocessHtml(html);
   const approxTokensIn = Math.ceil(prepared.length / 4);
+  const pageImageUrl = extractPageImageUrl(html, source.url);
   const extracted = await extractEventsFromHtml({
     html: prepared,
     apiKey,
@@ -98,19 +148,23 @@ export async function extractRawEventsFromHtml(
   });
 
   const rawEvents = extracted
-    .map((event) => ({
-      sourceId: source.id,
-      city: source.city,
-      title: event.title?.trim() ?? '',
-      startUtc: event.startUtc?.trim() ?? '',
-      endUtc: event.endUtc?.trim(),
-      venue: event.venue?.trim() || source.name,
-      url: event.url?.trim() || source.url,
-      description: event.description?.trim().slice(0, 280),
-      genre: event.genre?.trim(),
-      price: event.price?.trim(),
-      imageUrl: event.imageUrl?.trim(),
-    }))
+    .map((event) => {
+      const eventUrl = event.url?.trim() || source.url;
+
+      return {
+        sourceId: source.id,
+        city: source.city,
+        title: event.title?.trim() ?? '',
+        startUtc: event.startUtc?.trim() ?? '',
+        endUtc: event.endUtc?.trim(),
+        venue: event.venue?.trim() || source.name,
+        url: eventUrl,
+        description: event.description?.trim().slice(0, 280),
+        genre: event.genre?.trim(),
+        price: event.price?.trim(),
+        imageUrl: pickEventImageUrl(event.imageUrl?.trim(), eventUrl, pageImageUrl),
+      };
+    })
     .filter(isValidRawEvent);
 
   return {
