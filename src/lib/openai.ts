@@ -88,6 +88,29 @@ function logFinalError(scope: string, message: string) {
   console.error(`[openai] ${scope}: ${message}`);
 }
 
+function summarizeHttpError(bodyText: string): string {
+  if (!bodyText) {
+    return 'empty response body';
+  }
+
+  try {
+    const parsed = JSON.parse(bodyText) as {
+      error?: { message?: string; type?: string; code?: string };
+    };
+    const message = parsed.error?.message;
+    const type = parsed.error?.type;
+    const code = parsed.error?.code;
+
+    if (message || type || code) {
+      return [message, type, code].filter(Boolean).join(' | ').slice(0, 280);
+    }
+  } catch {
+    // Ignore JSON parse errors; fall back to raw body text.
+  }
+
+  return bodyText.replace(/\s+/g, ' ').slice(0, 280);
+}
+
 function sanitizeErrorMessage(message: string, apiKey: string): string {
   if (!apiKey) {
     return message;
@@ -168,6 +191,7 @@ async function openAiPost(apiKey: string, body: Record<string, unknown>): Promis
 }
 
 interface ExtractRequestOptions {
+  scope: string;
   apiKey: string;
   model: string;
   systemPrompt: string;
@@ -176,6 +200,7 @@ interface ExtractRequestOptions {
 }
 
 async function postExtractRequest({
+  scope,
   apiKey,
   model,
   systemPrompt,
@@ -220,7 +245,7 @@ async function postExtractRequest({
     };
   }
 
-  return requestWithBackoff('extract', () => openAiPost(apiKey, body));
+  return requestWithBackoff(scope, () => openAiPost(apiKey, body));
 }
 
 async function openAiEmbeddingsPost(apiKey: string, body: Record<string, unknown>): Promise<HttpResult> {
@@ -285,7 +310,8 @@ async function requestWithBackoff(
 
       const retriable = [408, 409, 429, 500, 502, 503, 504].includes(response.status);
       if (!retriable || attempt === retries) {
-        logFinalError(scope, `HTTP ${response.status} after ${attempt + 1} attempt(s)`);
+        const details = summarizeHttpError(response.bodyText);
+        logFinalError(scope, `HTTP ${response.status} after ${attempt + 1} attempt(s) • ${details}`);
         return response;
       }
 
@@ -348,7 +374,7 @@ export async function extractEventsFromHtml({
   const plus14Iso = plus14.toISOString();
 
   const systemPrompt = [
-    'You extract upcoming events from venue/listings HTML.',
+    'You extract upcoming events from venue/listings content converted from HTML into markdown-like text.',
     'Return ONLY JSON that matches the required schema.',
     'Do not include prose or markdown.',
   ].join(' ');
@@ -367,11 +393,12 @@ export async function extractEventsFromHtml({
     '- imageUrl: include an absolute image URL when an event card/poster image is available; else empty string.',
     `- City is ${city}.`,
     '',
-    'HTML:',
+    'Content:',
     html,
   ].join('\n');
 
   const structuredResponse = await postExtractRequest({
+    scope: 'extract-structured',
     apiKey,
     model: EXTRACT_MODEL,
     systemPrompt,
@@ -381,6 +408,7 @@ export async function extractEventsFromHtml({
   const response =
     structuredResponse.status === 400
       ? await postExtractRequest({
+          scope: 'extract-fallback',
           apiKey,
           model: EXTRACT_MODEL,
           systemPrompt,
@@ -395,7 +423,7 @@ export async function extractEventsFromHtml({
     }
     throw new Error(
       sanitizeErrorMessage(
-        `OpenAI extraction failed (${response.status}): ${response.bodyText}`,
+        `OpenAI extraction failed (${response.status}): ${summarizeHttpError(response.bodyText)}`,
         apiKey,
       ),
     );

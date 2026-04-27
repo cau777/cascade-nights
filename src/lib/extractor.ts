@@ -11,31 +11,81 @@ function stripBlocks(html: string): string {
     .replace(/<noscript\b[^<]*(?:(?!<\/noscript>)<[^<]*)*<\/noscript>/gi, ' ');
 }
 
-function preserveAllowedAttributes(html: string): string {
-  return html.replace(/<([a-z0-9-]+)([^>]*)>/gi, (_full, tag: string, attrs: string) => {
-    const matches = Array.from(
-      attrs.matchAll(/\s([a-zA-Z:-]+)=("[^"]*"|'[^']*'|[^\s>]+)/g),
-    ) as RegExpMatchArray[];
+function collapseText(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}
 
-    const allowed = matches
-      .map((match) => {
-        const attr = match[1];
-        const value = match[2];
+function elementToMarkdown(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return node.textContent ?? '';
+  }
 
-        if (!attr || !value) {
-          return '';
-        }
+  if (node.nodeType !== Node.ELEMENT_NODE) {
+    return '';
+  }
 
-        if (!['href', 'datetime', 'src', 'alt', 'class'].includes(attr.toLowerCase())) {
-          return '';
-        }
+  const element = node as HTMLElement;
+  const tag = element.tagName.toLowerCase();
+  const children = Array.from(element.childNodes).map((child) => elementToMarkdown(child)).join('');
+  const content = collapseText(children);
 
-        return ` ${attr}=${value}`;
-      })
-      .join('');
+  if (tag === 'br') {
+    return '\n';
+  }
 
-    return `<${tag}${allowed}>`;
-  });
+  if (/^h[1-6]$/.test(tag)) {
+    const level = Number(tag[1] ?? '1');
+    return content ? `\n${'#'.repeat(level)} ${content}\n` : '';
+  }
+
+  if (tag === 'a') {
+    const href = element.getAttribute('href');
+    if (!content) {
+      return '';
+    }
+    return href ? `[${content}](${href})` : content;
+  }
+
+  if (tag === 'img') {
+    const src = element.getAttribute('src');
+    if (!src) {
+      return '';
+    }
+    const alt = collapseText(element.getAttribute('alt') ?? '');
+    return alt ? `![${alt}](${src})` : `![](${src})`;
+  }
+
+  if (tag === 'time') {
+    const datetime = element.getAttribute('datetime');
+    if (!content) {
+      return datetime ? `[time:${datetime}]` : '';
+    }
+    return datetime ? `${content} (${datetime})` : content;
+  }
+
+  if (tag === 'li') {
+    return content ? `- ${content}\n` : '';
+  }
+
+  if (['p', 'div', 'section', 'article', 'header', 'footer', 'ul', 'ol', 'table', 'tr'].includes(tag)) {
+    return content ? `\n${content}\n` : '';
+  }
+
+  if (['td', 'th'].includes(tag)) {
+    return content ? `${content} | ` : '';
+  }
+
+  return children;
+}
+
+function htmlToMarkdown(html: string): string {
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(html, 'text/html');
+    return elementToMarkdown(doc.body);
+  } catch {
+    return html.replace(/<[^>]+>/g, ' ');
+  }
 }
 
 function densestSlice(text: string, maxLength: number): string {
@@ -64,7 +114,13 @@ function densestSlice(text: string, maxLength: number): string {
 
 export function preprocessHtml(html: string): string {
   const stripped = stripBlocks(html);
-  const compact = preserveAllowedAttributes(stripped).replace(/\s+/g, ' ').trim();
+  const markdown = htmlToMarkdown(stripped);
+  const compact = markdown
+    .replace(/\r/g, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
   return densestSlice(compact, 80_000);
 }
 
