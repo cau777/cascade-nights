@@ -89,12 +89,25 @@ function parseDateKeyword(query: string): DateRange | null {
   return null;
 }
 
-function substringSearch(events: Event[], query: string): Event[] {
-  const q = query.toLowerCase();
-  return events.filter((event) => {
-    const text = `${event.title} ${event.venue} ${event.description ?? ''}`.toLowerCase();
-    return text.includes(q);
-  });
+function lexicalSearch(events: Event[], query: string): Event[] {
+  const q = query.toLowerCase().trim();
+  const tokens = q
+    .split(/\s+/)
+    .map((token) => token.trim())
+    .filter((token) => token.length >= 2);
+
+  return events
+    .map((event) => {
+      const text = `${event.title} ${event.venue} ${event.description ?? ''}`.toLowerCase();
+      const exactPhrase = text.includes(q) ? 1 : 0;
+      const tokenHits = tokens.reduce((count, token) => (text.includes(token) ? count + 1 : count), 0);
+      const score = exactPhrase * 100 + tokenHits;
+
+      return { event, score };
+    })
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score || a.event.startUtc.localeCompare(b.event.startUtc))
+    .map((entry) => entry.event);
 }
 
 export async function searchEvents({ events, query, cities, openaiApiKey }: SearchInput): Promise<Event[]> {
@@ -121,7 +134,7 @@ export async function searchEvents({ events, query, cities, openaiApiKey }: Sear
     });
   }
 
-  const contains = substringSearch(candidates, query);
+  const contains = lexicalSearch(candidates, query);
 
   if (!openaiApiKey) {
     return contains;
@@ -135,13 +148,9 @@ export async function searchEvents({ events, query, cities, openaiApiKey }: Sear
       event,
       similarity: cosineSimilarity(queryEmbedding, event.embedding ?? []),
     }))
-    .filter((entry) => entry.similarity >= 0.55)
+    .filter((entry) => entry.similarity >= 0.35)
     .sort((a, b) => b.similarity - a.similarity || a.event.startUtc.localeCompare(b.event.startUtc))
     .map((entry) => entry.event);
-
-  if (ranked.length >= 5) {
-    return ranked;
-  }
 
   const seen = new Set(ranked.map((event) => event.id));
   const merged = [...ranked];
@@ -153,5 +162,5 @@ export async function searchEvents({ events, query, cities, openaiApiKey }: Sear
     }
   }
 
-  return merged;
+  return merged.length > 0 ? merged : candidates;
 }
