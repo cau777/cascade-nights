@@ -217,7 +217,7 @@ export function SettingsView({ settings, onSettingsChange }: SettingsViewProps) 
       <Modal opened={opened} onClose={close} title="Clear local data?">
         <Stack>
           <Text size="sm">
-            This will wipe events, tracked items, reports, and local settings from this browser.
+            This will wipe events, tracked items, reports, source cache, and local settings from this browser.
           </Text>
           <Group justify="flex-end">
             <Button variant="default" onClick={close}>
@@ -226,10 +226,11 @@ export function SettingsView({ settings, onSettingsChange }: SettingsViewProps) 
             <Button
               color="red"
               onClick={async () => {
-                await db.transaction('rw', db.events, db.tracked, db.reports, async () => {
+                await db.transaction('rw', db.events, db.tracked, db.reports, db.sourceCache, async () => {
                   await db.events.clear();
                   await db.tracked.clear();
                   await db.reports.clear();
+                  await db.sourceCache.clear();
                 });
                 localStorage.removeItem(SETTINGS_KEY);
                 localStorage.removeItem(ACTIVE_TAB_KEY);

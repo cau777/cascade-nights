@@ -29,6 +29,16 @@ function sourceLabel(source: Pick<SourceDef, 'id' | 'name' | 'city' | 'kind'>): 
   return `${source.id} (${source.city}/${source.kind}) "${source.name}"`;
 }
 
+function hashString(input: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash +=
+      (hash << 1) + (hash << 4) + (hash << 7) + (hash << 8) + (hash << 24);
+  }
+  return (hash >>> 0).toString(16);
+}
+
 class SourceStageError extends Error {
   stage: 'fetch' | 'extract' | 'normalize';
 
@@ -212,6 +222,20 @@ async function fetchSourceRawEvents(
 
   result.httpStatus = fetchedHtml.status;
   result.rawBytes = fetchedHtml.bytes;
+  const contentHash = hashString(fetchedHtml.body);
+
+  if (fetchedHtml.status >= 200 && fetchedHtml.status < 300) {
+    const cached = await db.sourceCache.get(source.id);
+    if (cached && cached.contentHash === contentHash) {
+      result.extractorTokensIn = cached.tokensIn;
+      result.extractorTokensOut = cached.tokensOut;
+      logInfo(`source:cache-hit ${sourceLabel(source)}`, {
+        rawEvents: cached.rawEvents.length,
+        hash: contentHash,
+      });
+      return cached.rawEvents;
+    }
+  }
 
   try {
     const extractStart = Date.now();
@@ -226,6 +250,22 @@ async function fetchSourceRawEvents(
       tokensOut: extracted.tokensOut,
       durationMs: Date.now() - extractStart,
     });
+
+    if (fetchedHtml.status >= 200 && fetchedHtml.status < 300) {
+      await db.sourceCache.put({
+        sourceId: source.id,
+        contentHash,
+        rawEvents: extracted.events,
+        tokensIn: extracted.tokensIn,
+        tokensOut: extracted.tokensOut,
+        updatedAt: Date.now(),
+      });
+      logInfo(`source:cache-store ${sourceLabel(source)}`, {
+        rawEvents: extracted.events.length,
+        hash: contentHash,
+      });
+    }
+
     return extracted.events;
   } catch (error) {
     throw new SourceStageError('extract', error instanceof Error ? error.message : String(error));
