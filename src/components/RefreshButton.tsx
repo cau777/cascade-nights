@@ -18,6 +18,7 @@ type SourceStatusAction =
   | { type: 'reset' }
   | { type: 'upsert'; payload: SourceRunResult };
 const SAFE_AREA_TOP = 'env(safe-area-inset-top, 0px)';
+const DRAWER_TOP_OFFSET = `calc(72px + ${SAFE_AREA_TOP})`;
 
 function reducer(state: SourceStatusState, action: SourceStatusAction): SourceStatusState {
   if (action.type === 'reset') {
@@ -93,8 +94,8 @@ export function RefreshButton({ settings, onSettingsRefresh, onViewStats }: Refr
         position="right"
         styles={{
           content: {
-            top: SAFE_AREA_TOP,
-            height: `calc(100dvh - ${SAFE_AREA_TOP})`,
+            top: DRAWER_TOP_OFFSET,
+            height: `calc(100dvh - ${DRAWER_TOP_OFFSET})`,
           },
         }}
       >
