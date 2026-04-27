@@ -17,6 +17,18 @@ interface RefreshOptions {
   onSourceUpdate?: (result: SourceRunResult) => void;
 }
 
+function logInfo(message: string, meta?: Record<string, unknown>) {
+  if (meta) {
+    console.info(`[refresh] ${message}`, meta);
+    return;
+  }
+  console.info(`[refresh] ${message}`);
+}
+
+function sourceLabel(source: Pick<SourceDef, 'id' | 'name' | 'city' | 'kind'>): string {
+  return `${source.id} (${source.city}/${source.kind}) "${source.name}"`;
+}
+
 class SourceStageError extends Error {
   stage: 'fetch' | 'extract' | 'normalize';
 
@@ -149,6 +161,11 @@ async function fetchSourceRawEvents(
   result: SourceRunResult,
   extractionSemaphore: ReturnType<typeof createSemaphore>,
 ): Promise<RawEvent[]> {
+  logInfo(`source:start ${sourceLabel(source)}`, {
+    renderMode: source.renderMode,
+    url: source.url,
+  });
+
   if (source.kind === 'ticketmaster') {
     if (!settings.ticketmasterApiKey) {
       throw new SourceStageError('fetch', 'no Ticketmaster API key set');
@@ -158,6 +175,10 @@ async function fetchSourceRawEvents(
       const fetched = await fetchTicketmasterEvents(source, settings.ticketmasterApiKey);
       result.httpStatus = fetched.status;
       result.rawBytes = JSON.stringify(fetched.rawEvents).length;
+      logInfo(`source:ticketmaster-fetched ${sourceLabel(source)}`, {
+        status: fetched.status,
+        rawEvents: fetched.rawEvents.length,
+      });
       return fetched.rawEvents;
     } catch (error) {
       const message = sanitizeTicketmasterErrorMessage(
@@ -174,10 +195,17 @@ async function fetchSourceRawEvents(
 
   let fetchedHtml: Awaited<ReturnType<typeof fetchPage>>;
   try {
+    const fetchStart = Date.now();
     fetchedHtml =
       source.renderMode === 'spa'
         ? await renderPage(source.url, { settleMs: source.settleMs })
         : await fetchPage(source.url);
+    logInfo(`source:fetched-html ${sourceLabel(source)}`, {
+      status: fetchedHtml.status,
+      bytes: fetchedHtml.bytes,
+      durationMs: Date.now() - fetchStart,
+      renderMode: source.renderMode,
+    });
   } catch (error) {
     throw new SourceStageError('fetch', error instanceof Error ? error.message : String(error));
   }
@@ -186,11 +214,18 @@ async function fetchSourceRawEvents(
   result.rawBytes = fetchedHtml.bytes;
 
   try {
+    const extractStart = Date.now();
     const extracted = await extractionSemaphore.run(() =>
       extractRawEventsFromHtml(source, fetchedHtml.body, settings.openaiApiKey),
     );
     result.extractorTokensIn = extracted.tokensIn;
     result.extractorTokensOut = extracted.tokensOut;
+    logInfo(`source:extracted ${sourceLabel(source)}`, {
+      extractedEvents: extracted.events.length,
+      tokensIn: extracted.tokensIn,
+      tokensOut: extracted.tokensOut,
+      durationMs: Date.now() - extractStart,
+    });
     return extracted.events;
   } catch (error) {
     throw new SourceStageError('extract', error instanceof Error ? error.message : String(error));
@@ -204,8 +239,15 @@ function jitterDelay() {
 
 export async function runRefresh({ settings, onSourceUpdate }: RefreshOptions): Promise<RefreshReport> {
   const start = Date.now();
+  const refreshId = new Date(start).toISOString();
   const enabledSources = getEnabledSources(settings);
   const extractionSemaphore = createSemaphore(1);
+  logInfo('run:start', {
+    refreshId,
+    enabledSources: enabledSources.length,
+    enabledSourceIds: enabledSources.map((source) => source.id),
+    enabledCities: settings.enabledCities,
+  });
 
   const sourceResults: SourceRunResult[] = [];
   const allRawEvents: RawEvent[] = [];
@@ -224,18 +266,39 @@ export async function runRefresh({ settings, onSourceUpdate }: RefreshOptions): 
       result.filteredEvents = filtered.length;
       result.ok = true;
       allRawEvents.push(...filtered);
+      logInfo(`source:ok ${sourceLabel(source)}`, {
+        rawEvents: result.rawEvents,
+        filteredEvents: result.filteredEvents,
+      });
     } catch (error) {
       result.ok = false;
       result.errorStage = error instanceof SourceStageError ? error.stage : 'fetch';
       result.errorMessage = sanitizeError(error, settings);
+      logInfo(`source:failed ${sourceLabel(source)}`, {
+        stage: result.errorStage,
+        error: result.errorMessage,
+      });
     }
 
     result.durationMs = Date.now() - result.startedAt;
+    logInfo(`source:done ${sourceLabel(source)}`, {
+      durationMs: result.durationMs,
+      ok: result.ok,
+      httpStatus: result.httpStatus,
+      rawBytes: result.rawBytes,
+      rawEvents: result.rawEvents,
+      filteredEvents: result.filteredEvents,
+    });
     onSourceUpdate?.(result);
   });
 
+  logInfo('run:normalize-start', { rawEventCount: allRawEvents.length });
   const normalized = normalizeRawEvents(allRawEvents);
   const deduped = dedupeEvents(normalized);
+  logInfo('run:normalize-dedupe-done', {
+    normalizedCount: normalized.length,
+    dedupedCount: deduped.length,
+  });
 
   const currentEvents = await db.events.toArray();
   const currentMap = new Map(currentEvents.map((event) => [event.id, event]));
@@ -264,6 +327,14 @@ export async function runRefresh({ settings, onSourceUpdate }: RefreshOptions): 
     }
   }
 
+  logInfo('run:db-diff', {
+    currentCount: currentEvents.length,
+    nextCount: nextEvents.length,
+    toInsert: toInsert.length,
+    toUpdate: toUpdate.length,
+    toDelete: toDelete.length,
+  });
+
   await db.transaction('rw', db.events, async () => {
     if (toInsert.length > 0) {
       await db.events.bulkPut(toInsert);
@@ -283,13 +354,19 @@ export async function runRefresh({ settings, onSourceUpdate }: RefreshOptions): 
   );
 
   let embeddedNew = 0;
+  logInfo('run:embedding-check', {
+    hasOpenAiKey: Boolean(settings.openaiApiKey),
+    needsEmbedding: needsEmbedding.length,
+  });
   if (settings.openaiApiKey && needsEmbedding.length > 0) {
     try {
       const embeddedEvents = await embedEventDocuments(settings.openaiApiKey, needsEmbedding);
       embeddedNew = embeddedEvents.length;
       await db.events.bulkPut(embeddedEvents);
+      logInfo('run:embedding-success', { embeddedNew });
     } catch {
       embeddedNew = 0;
+      logInfo('run:embedding-failed');
     }
   }
 
@@ -322,6 +399,19 @@ export async function runRefresh({ settings, onSourceUpdate }: RefreshOptions): 
 
   const updatedSettings = { ...loadSettings(), lastRefreshAt: end };
   saveSettings(updatedSettings);
+
+  logInfo('run:done', {
+    refreshId,
+    durationMs: end - start,
+    sourcesAttempted: report.totals.sourcesAttempted,
+    sourcesOk: report.totals.sourcesOk,
+    rawEvents: report.totals.rawEvents,
+    afterDedupe: report.totals.afterDedupe,
+    inserted: report.totals.inserted,
+    updated: report.totals.updated,
+    deleted: report.totals.deleted,
+    embeddedNew: report.totals.embeddedNew,
+  });
 
   return report;
 }

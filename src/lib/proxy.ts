@@ -9,6 +9,20 @@ export interface FetchPageResult {
   bytes: number;
 }
 
+function redactUrl(targetUrl: string): string {
+  try {
+    const url = new URL(targetUrl);
+    for (const key of ['apikey', 'api_key', 'key', 'token', 'access_token']) {
+      if (url.searchParams.has(key)) {
+        url.searchParams.set(key, '***');
+      }
+    }
+    return url.toString();
+  } catch {
+    return targetUrl;
+  }
+}
+
 function responseBodyToString(data: unknown): string {
   if (typeof data === 'string') {
     return data;
@@ -22,6 +36,10 @@ function responseBodyToString(data: unknown): string {
 }
 
 export async function fetchPage(targetUrl: string, signal?: AbortSignal): Promise<FetchPageResult> {
+  const startedAt = Date.now();
+  const safeUrl = redactUrl(targetUrl);
+  console.info('[fetch] start', { url: safeUrl, native: Capacitor.isNativePlatform() });
+
   if (Capacitor.isNativePlatform()) {
     const nativeResponse = await CapacitorHttp.request({
       url: targetUrl,
@@ -33,6 +51,13 @@ export async function fetchPage(targetUrl: string, signal?: AbortSignal): Promis
     });
 
     const body = responseBodyToString(nativeResponse.data);
+    console.info('[fetch] done', {
+      url: safeUrl,
+      status: nativeResponse.status,
+      bytes: body.length,
+      durationMs: Date.now() - startedAt,
+      transport: 'capacitor-http',
+    });
     return { body, status: nativeResponse.status, bytes: body.length };
   }
 
@@ -43,5 +68,12 @@ export async function fetchPage(targetUrl: string, signal?: AbortSignal): Promis
     },
   });
   const body = await res.text();
+  console.info('[fetch] done', {
+    url: safeUrl,
+    status: res.status,
+    bytes: body.length,
+    durationMs: Date.now() - startedAt,
+    transport: 'fetch',
+  });
   return { body, status: res.status, bytes: body.length };
 }

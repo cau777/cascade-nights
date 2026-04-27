@@ -186,14 +186,47 @@ function isValidRawEvent(event: Partial<RawEvent>): event is RawEvent {
   return Number.isFinite(parsed);
 }
 
+function classifyInvalidRawEvent(event: Partial<RawEvent>): string {
+  if (!event.title) {
+    return 'missing_title';
+  }
+  if (!event.startUtc) {
+    return 'missing_startUtc';
+  }
+  if (!event.venue) {
+    return 'missing_venue';
+  }
+  if (!event.sourceId) {
+    return 'missing_sourceId';
+  }
+  if (!event.city) {
+    return 'missing_city';
+  }
+  if (!Number.isFinite(Date.parse(event.startUtc))) {
+    return 'invalid_startUtc';
+  }
+  return 'unknown';
+}
+
 export async function extractRawEventsFromHtml(
   source: SourceDef,
   html: string,
   apiKey: string,
 ): Promise<{ events: RawEvent[]; tokensIn: number; tokensOut: number }> {
+  const label = `${source.id} (${source.city}/${source.kind})`;
+  const preprocessStart = Date.now();
   const prepared = preprocessHtml(html);
   const approxTokensIn = Math.ceil(prepared.length / 4);
   const pageImageUrl = extractPageImageUrl(html, source.url);
+  console.info(`[extractor] preprocess ${label}`, {
+    htmlBytes: html.length,
+    preparedBytes: prepared.length,
+    approxTokensIn,
+    pageImageUrlDetected: Boolean(pageImageUrl),
+    durationMs: Date.now() - preprocessStart,
+  });
+
+  const modelStart = Date.now();
   const extracted = await extractEventsFromHtml({
     html: prepared,
     apiKey,
@@ -202,26 +235,51 @@ export async function extractRawEventsFromHtml(
     pageUrl: source.url,
     tz: sourceTimezone(source.city),
   });
+  console.info(`[extractor] model-output ${label}`, {
+    extractedCount: extracted.length,
+    durationMs: Date.now() - modelStart,
+  });
 
-  const rawEvents = extracted
-    .map((event) => {
-      const eventUrl = event.url?.trim() || source.url;
+  const mappedEvents = extracted.map((event) => {
+    const eventUrl = event.url?.trim() || source.url;
 
-      return {
-        sourceId: source.id,
-        city: source.city,
-        title: event.title?.trim() ?? '',
-        startUtc: event.startUtc?.trim() ?? '',
-        endUtc: event.endUtc?.trim(),
-        venue: event.venue?.trim() || source.name,
-        url: eventUrl,
-        description: event.description?.trim().slice(0, 280),
-        genre: event.genre?.trim(),
-        price: event.price?.trim(),
-        imageUrl: pickEventImageUrl(event.imageUrl?.trim(), eventUrl, pageImageUrl),
-      };
-    })
-    .filter(isValidRawEvent);
+    return {
+      sourceId: source.id,
+      city: source.city,
+      title: event.title?.trim() ?? '',
+      startUtc: event.startUtc?.trim() ?? '',
+      endUtc: event.endUtc?.trim(),
+      venue: event.venue?.trim() || source.name,
+      url: eventUrl,
+      description: event.description?.trim().slice(0, 280),
+      genre: event.genre?.trim(),
+      price: event.price?.trim(),
+      imageUrl: pickEventImageUrl(event.imageUrl?.trim(), eventUrl, pageImageUrl),
+    };
+  });
+
+  const invalidCounts = new Map<string, number>();
+  const rawEvents = mappedEvents.filter((event) => {
+    const valid = isValidRawEvent(event);
+    if (!valid) {
+      const reason = classifyInvalidRawEvent(event);
+      invalidCounts.set(reason, (invalidCounts.get(reason) ?? 0) + 1);
+    }
+    return valid;
+  });
+
+  if (invalidCounts.size > 0) {
+    console.warn(`[extractor] dropped-invalid-events ${label}`, {
+      invalidTotal: mappedEvents.length - rawEvents.length,
+      reasons: Object.fromEntries(invalidCounts.entries()),
+    });
+  }
+
+  console.info(`[extractor] final-events ${label}`, {
+    mappedCount: mappedEvents.length,
+    validCount: rawEvents.length,
+    approxTokensOut: Math.ceil(JSON.stringify(extracted).length / 4),
+  });
 
   return {
     events: rawEvents,

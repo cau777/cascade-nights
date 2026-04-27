@@ -92,6 +92,14 @@ function logFinalError(scope: string, message: string) {
   console.error(`[openai] ${scope}: ${message}`);
 }
 
+function logInfo(scope: string, message: string, meta?: Record<string, unknown>) {
+  if (meta) {
+    console.info(`[openai] ${scope}: ${message}`, meta);
+    return;
+  }
+  console.info(`[openai] ${scope}: ${message}`);
+}
+
 function summarizeHttpError(bodyText: string): string {
   if (!bodyText) {
     return 'empty response body';
@@ -211,6 +219,13 @@ async function postExtractRequest({
   userPrompt,
   useSchema,
 }: ExtractRequestOptions): Promise<HttpResult> {
+  logInfo(scope, 'request-start', {
+    model,
+    useSchema,
+    systemPromptChars: systemPrompt.length,
+    userPromptChars: userPrompt.length,
+  });
+
   const body: Record<string, unknown> = {
     model,
     messages: [
@@ -256,7 +271,13 @@ async function postExtractRequest({
     };
   }
 
-  return requestWithBackoff(scope, () => openAiPost(apiKey, body));
+  const response = await requestWithBackoff(scope, () => openAiPost(apiKey, body));
+  logInfo(scope, 'request-end', {
+    status: response.status,
+    ok: response.ok,
+    responseChars: response.bodyText.length,
+  });
+  return response;
 }
 
 async function openAiEmbeddingsPost(apiKey: string, body: Record<string, unknown>): Promise<HttpResult> {
@@ -310,12 +331,14 @@ async function requestWithBackoff(
 
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     try {
+      logInfo(scope, 'attempt-start', { attempt: attempt + 1, maxAttempts: retries + 1 });
       await waitForOpenAiSlot();
       const response = await request();
       reserveNextOpenAiSlot();
       lastResponse = response;
 
       if (response.ok) {
+        logInfo(scope, 'attempt-ok', { attempt: attempt + 1, status: response.status });
         return response;
       }
 
@@ -329,6 +352,12 @@ async function requestWithBackoff(
       const retryAfterMs = parseRetryAfterMs(response.headers['retry-after']);
       const jitter = Math.floor(Math.random() * 600);
       const sleepMs = retryAfterMs ?? delay + jitter;
+      logInfo(scope, 'attempt-retry', {
+        attempt: attempt + 1,
+        status: response.status,
+        sleepMs,
+        reason: summarizeHttpError(response.bodyText),
+      });
       await wait(sleepMs);
       delay *= 2;
     } catch (error) {
@@ -341,6 +370,11 @@ async function requestWithBackoff(
       }
 
       const jitter = Math.floor(Math.random() * 600);
+      logInfo(scope, 'attempt-threw-retry', {
+        attempt: attempt + 1,
+        error: error instanceof Error ? error.message : String(error),
+        sleepMs: delay + jitter,
+      });
       await wait(delay + jitter);
       delay *= 2;
     }
@@ -379,6 +413,13 @@ export async function extractEventsFromHtml({
   pageUrl,
   tz,
 }: ExtractInput): Promise<ExtractedEvent[]> {
+  logInfo('extract', 'start', {
+    city,
+    defaultVenue,
+    pageUrl,
+    htmlChars: html.length,
+  });
+
   const now = new Date();
   const plus14 = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
   const todayIso = now.toISOString();
@@ -428,6 +469,12 @@ export async function extractEventsFromHtml({
         })
       : structuredResponse;
 
+  if (structuredResponse.status === 400) {
+    logInfo('extract', 'schema-fallback-triggered', {
+      reason: summarizeHttpError(structuredResponse.bodyText),
+    });
+  }
+
   if (!response.ok) {
     if (response.status === 429) {
       throw new Error('rate limited, try again later');
@@ -450,21 +497,26 @@ export async function extractEventsFromHtml({
   const text = payload.choices?.[0]?.message?.content;
 
   if (!text) {
+    logInfo('extract', 'empty-model-content');
     return [];
   }
 
   try {
     const parsed = JSON.parse(text) as ExtractedEvent[] | StructuredExtractedEvents;
     if (Array.isArray(parsed)) {
+      logInfo('extract', 'parsed-array', { eventCount: parsed.length });
       return parsed;
     }
 
     if (parsed && Array.isArray(parsed.events)) {
+      logInfo('extract', 'parsed-object', { eventCount: parsed.events.length });
       return parsed.events;
     }
 
+    logInfo('extract', 'parsed-unknown-shape', { contentPreview: text.slice(0, 200) });
     return [];
   } catch {
+    logInfo('extract', 'json-parse-failed', { contentPreview: text.slice(0, 200) });
     return [];
   }
 }
