@@ -14,7 +14,7 @@ interface DiscoverViewProps {
   openaiApiKey: string;
 }
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 10;
 type DateFilter = 'all' | 'today' | 'tomorrow' | 'this_weekend' | 'next_weekend';
 
 function toggleCity(prev: City[], city: City, checked: boolean): City[] {
