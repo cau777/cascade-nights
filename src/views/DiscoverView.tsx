@@ -29,7 +29,7 @@ function toggleCity(prev: City[], city: City, checked: boolean): City[] {
 }
 
 export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }: DiscoverViewProps) {
-  const [selectedCities, setSelectedCities] = useState<City[]>(['vancouver', 'seattle']);
+  const [selectedCities, setSelectedCities] = useState<City[]>(['vancouver']);
   const [query, setQuery] = useState('');
   const [dateFilter, setDateFilter] = useState<DateFilter>('all');
   const [page, setPage] = useState(1);
