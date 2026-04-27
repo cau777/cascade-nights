@@ -2,6 +2,7 @@ import { Button, Chip, Collapse, Divider, Group, Loader, Select, Stack, Text, Ti
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EventList } from '../components/EventList';
+import { SOURCES } from '../config/sources';
 import { SearchBar } from '../components/SearchBar';
 import { searchEvents } from '../lib/search';
 import { dayjs } from '../lib/time';
@@ -33,6 +34,7 @@ export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }
   const [query, setQuery] = useState('');
   const [dateFilter, setDateFilter] = useState<DateFilter>('all');
   const [venueFilter, setVenueFilter] = useState<string | null>(null);
+  const [sourceFilter, setSourceFilter] = useState<string | null>(null);
   const [moreOptionsOpened, setMoreOptionsOpened] = useState(false);
   const [page, setPage] = useState(1);
 
@@ -86,11 +88,20 @@ export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }
     }
 
     if (!venueFilter) {
-      return byDate;
+      if (!sourceFilter) {
+        return byDate;
+      }
+
+      return byDate.filter((event) => event.sources.includes(sourceFilter));
     }
 
-    return byDate.filter((event) => event.venue === venueFilter);
-  }, [dateFilter, queryResult.data, venueFilter]);
+    const byVenue = byDate.filter((event) => event.venue === venueFilter);
+    if (!sourceFilter) {
+      return byVenue;
+    }
+
+    return byVenue.filter((event) => event.sources.includes(sourceFilter));
+  }, [dateFilter, queryResult.data, sourceFilter, venueFilter]);
 
   const venueOptions = useMemo(() => {
     const seen = new Set<string>();
@@ -109,6 +120,31 @@ export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }
     return venues.map((venue) => ({ value: venue, label: venue }));
   }, [events, selectedCities]);
 
+  const sourceOptions = useMemo(() => {
+    const sourceNameById = new Map(SOURCES.map((source) => [source.id, source.name]));
+    const seen = new Set<string>();
+    const ids = events
+      .filter((event) => selectedCities.includes(event.city))
+      .flatMap((event) => event.sources)
+      .filter((sourceId) => {
+        if (!sourceId || seen.has(sourceId)) {
+          return false;
+        }
+        seen.add(sourceId);
+        return true;
+      })
+      .sort((a, b) => {
+        const aName = sourceNameById.get(a) ?? a;
+        const bName = sourceNameById.get(b) ?? b;
+        return aName.localeCompare(bName);
+      });
+
+    return ids.map((sourceId) => ({
+      value: sourceId,
+      label: sourceNameById.get(sourceId) ?? sourceId,
+    }));
+  }, [events, selectedCities]);
+
   useEffect(() => {
     if (!venueFilter) {
       return;
@@ -118,6 +154,16 @@ export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }
       setVenueFilter(null);
     }
   }, [venueFilter, venueOptions]);
+
+  useEffect(() => {
+    if (!sourceFilter) {
+      return;
+    }
+
+    if (!sourceOptions.some((option) => option.value === sourceFilter)) {
+      setSourceFilter(null);
+    }
+  }, [sourceFilter, sourceOptions]);
 
   const totalPages = Math.max(1, Math.ceil(filteredEvents.length / PAGE_SIZE));
 
@@ -207,6 +253,18 @@ export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }
             setPage(1);
           }}
           data={venueOptions}
+          searchable
+        />
+        <Select
+          label="Source"
+          placeholder="All sources"
+          clearable
+          value={sourceFilter}
+          onChange={(value) => {
+            setSourceFilter(value);
+            setPage(1);
+          }}
+          data={sourceOptions}
           searchable
         />
       </Collapse>
