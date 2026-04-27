@@ -1,4 +1,4 @@
-import { Chip, Group, Loader, Pagination, Stack, Text } from '@mantine/core';
+import { Button, Chip, Group, Loader, Stack, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EventList } from '../components/EventList';
@@ -70,6 +70,14 @@ export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }
     setPage(1);
   }, []);
 
+  const onPrevPage = useCallback(() => {
+    setPage((prev) => Math.max(1, prev - 1));
+  }, []);
+
+  const onNextPage = useCallback(() => {
+    setPage((prev) => Math.min(totalPages, prev + 1));
+  }, [totalPages]);
+
   return (
     <Stack>
       <Group>
@@ -102,27 +110,31 @@ export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }
               Showing {shownStart}-{shownEnd} of {filteredEvents.length}
             </Text>
             {totalPages > 1 ? (
-              <Pagination
-                value={page}
-                onChange={setPage}
-                total={totalPages}
-                size="sm"
-                siblings={0}
-                boundaries={1}
-              />
+              <Group gap="xs">
+                <Button size="xs" variant="default" onClick={onPrevPage} disabled={page === 1}>
+                  Previous
+                </Button>
+                <Text size="sm">
+                  {page} / {totalPages}
+                </Text>
+                <Button size="xs" variant="default" onClick={onNextPage} disabled={page === totalPages}>
+                  Next
+                </Button>
+              </Group>
             ) : null}
           </Group>
           <EventList events={pagedEvents} trackedIds={trackedIds} onToggleTrack={onToggleTrack} />
           {totalPages > 1 ? (
-            <Group justify="center">
-              <Pagination
-                value={page}
-                onChange={setPage}
-                total={totalPages}
-                size="sm"
-                siblings={0}
-                boundaries={1}
-              />
+            <Group justify="center" gap="xs">
+              <Button size="xs" variant="default" onClick={onPrevPage} disabled={page === 1}>
+                Previous
+              </Button>
+              <Text size="sm">
+                {page} / {totalPages}
+              </Text>
+              <Button size="xs" variant="default" onClick={onNextPage} disabled={page === totalPages}>
+                Next
+              </Button>
             </Group>
           ) : null}
         </>
