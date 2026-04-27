@@ -17,8 +17,7 @@ export function SearchBar({ value, onChange }: SearchBarProps) {
 
   return (
     <TextInput
-      label="Search"
-      placeholder="Try rock shows, comedy, tonight, this weekend"
+      placeholder="Try rock shows, comedy, dance"
       value={localValue}
       onChange={(event) => setLocalValue(event.currentTarget.value)}
     />
