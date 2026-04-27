@@ -1,4 +1,4 @@
-import {Button, Chip, Divider, Group, Loader, Stack, Text, Title} from '@mantine/core';
+import { Button, Chip, Collapse, Divider, Group, Loader, Select, Stack, Text, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EventList } from '../components/EventList';
@@ -32,6 +32,8 @@ export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }
   const [selectedCities, setSelectedCities] = useState<City[]>(['vancouver']);
   const [query, setQuery] = useState('');
   const [dateFilter, setDateFilter] = useState<DateFilter>('all');
+  const [venueFilter, setVenueFilter] = useState<string | null>(null);
+  const [moreOptionsOpened, setMoreOptionsOpened] = useState(false);
   const [page, setPage] = useState(1);
 
   const normalizedQuery = query.trim();
@@ -53,39 +55,69 @@ export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }
 
   const filteredEvents = useMemo(() => {
     const searched = queryResult.data ?? [];
-    if (dateFilter === 'all') {
-      return searched;
-    }
+    let byDate = searched;
 
     const now = dayjs();
     const startOfToday = now.startOf('day');
     const endOfToday = now.endOf('day');
 
     if (dateFilter === 'today') {
-      return searched.filter((event) => {
+      byDate = searched.filter((event) => {
         const start = dayjs(event.startUtc);
         return start.isAfter(startOfToday.subtract(1, 'millisecond')) && start.isBefore(endOfToday.add(1, 'millisecond'));
       });
-    }
-
-    if (dateFilter === 'tomorrow') {
+    } else if (dateFilter === 'tomorrow') {
       const target = now.add(1, 'day');
       const start = target.startOf('day');
       const end = target.endOf('day');
-      return searched.filter((event) => {
+      byDate = searched.filter((event) => {
         const value = dayjs(event.startUtc);
         return value.isAfter(start.subtract(1, 'millisecond')) && value.isBefore(end.add(1, 'millisecond'));
       });
+    } else if (dateFilter === 'this_weekend' || dateFilter === 'next_weekend') {
+      const fridayThisWeek = now.day() <= 5 ? now.day(5) : now.add(1, 'week').day(5);
+      const weekendStart =
+        dateFilter === 'this_weekend' ? fridayThisWeek.startOf('day') : fridayThisWeek.add(1, 'week').startOf('day');
+      const weekendEnd = weekendStart.add(2, 'day').endOf('day');
+      byDate = searched.filter((event) => {
+        const start = dayjs(event.startUtc);
+        return start.isAfter(weekendStart.subtract(1, 'millisecond')) && start.isBefore(weekendEnd.add(1, 'millisecond'));
+      });
     }
 
-    const fridayThisWeek = now.day() <= 5 ? now.day(5) : now.add(1, 'week').day(5);
-    const weekendStart = dateFilter === 'this_weekend' ? fridayThisWeek.startOf('day') : fridayThisWeek.add(1, 'week').startOf('day');
-    const weekendEnd = weekendStart.add(2, 'day').endOf('day');
-    return searched.filter((event) => {
-      const start = dayjs(event.startUtc);
-      return start.isAfter(weekendStart.subtract(1, 'millisecond')) && start.isBefore(weekendEnd.add(1, 'millisecond'));
-    });
-  }, [dateFilter, queryResult.data]);
+    if (!venueFilter) {
+      return byDate;
+    }
+
+    return byDate.filter((event) => event.venue === venueFilter);
+  }, [dateFilter, queryResult.data, venueFilter]);
+
+  const venueOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const venues = events
+      .filter((event) => selectedCities.includes(event.city))
+      .map((event) => event.venue.trim())
+      .filter((venue) => {
+        if (!venue || seen.has(venue)) {
+          return false;
+        }
+        seen.add(venue);
+        return true;
+      })
+      .sort((a, b) => a.localeCompare(b));
+
+    return venues.map((venue) => ({ value: venue, label: venue }));
+  }, [events, selectedCities]);
+
+  useEffect(() => {
+    if (!venueFilter) {
+      return;
+    }
+
+    if (!venueOptions.some((option) => option.value === venueFilter)) {
+      setVenueFilter(null);
+    }
+  }, [venueFilter, venueOptions]);
 
   const totalPages = Math.max(1, Math.ceil(filteredEvents.length / PAGE_SIZE));
 
@@ -160,6 +192,24 @@ export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }
           Next Weekend
         </Chip>
       </Group>
+
+      <Button variant="subtle" onClick={() => setMoreOptionsOpened((opened) => !opened)}>
+        {moreOptionsOpened ? 'Hide more options' : 'More options'}
+      </Button>
+      <Collapse expanded={moreOptionsOpened}>
+        <Select
+          label="Venue"
+          placeholder="All venues"
+          clearable
+          value={venueFilter}
+          onChange={(value) => {
+            setVenueFilter(value);
+            setPage(1);
+          }}
+          data={venueOptions}
+          searchable
+        />
+      </Collapse>
 
       <Divider my="md" />
 
