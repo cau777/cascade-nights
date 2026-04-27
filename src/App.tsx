@@ -9,7 +9,7 @@ import { DiscoverView } from './views/DiscoverView';
 import { SettingsView } from './views/SettingsView';
 import { StatsView } from './views/StatsView';
 import { TrackedView } from './views/TrackedView';
-import type { Event, RefreshReport, TrackedRecord } from './types';
+import type { Event, LiveRefreshRun, RefreshReport, SourceRunResult, TrackedRecord } from './types';
 
 type TopLevelTab = 'discover' | 'tracked' | 'stats' | 'settings';
 const SAFE_AREA_TOP = 'env(safe-area-inset-top, 0px)';
@@ -22,6 +22,7 @@ export default function App() {
   });
   const [settings, setSettings] = useState(loadSettings);
   const [now, setNow] = useState(() => Date.now());
+  const [liveRun, setLiveRun] = useState<LiveRefreshRun | null>(null);
 
   const events = useLiveValue<Event[]>(() => db.events.toArray(), []);
   const tracked = useLiveValue<TrackedRecord[]>(() => db.tracked.toArray(), []);
@@ -64,6 +65,38 @@ export default function App() {
     localStorage.setItem(ACTIVE_TAB_KEY, next);
   }, []);
 
+  const onRunStart = useCallback((runId: string, startedAt: number) => {
+    setLiveRun({ id: runId, startedAt, sources: [] });
+  }, []);
+
+  const onRunUpdate = useCallback((runId: string, result: SourceRunResult) => {
+    if (!runId) {
+      return;
+    }
+
+    setLiveRun((previous) => {
+      if (!previous || previous.id !== runId) {
+        return { id: runId, startedAt: Date.now(), sources: [result] };
+      }
+
+      const nextMap = new Map(previous.sources.map((item) => [item.sourceId, item]));
+      nextMap.set(result.sourceId, result);
+      return {
+        ...previous,
+        sources: Array.from(nextMap.values()).sort((a, b) => a.sourceName.localeCompare(b.sourceName)),
+      };
+    });
+  }, []);
+
+  const onRunEnd = useCallback((runId: string) => {
+    setLiveRun((previous) => {
+      if (!previous || previous.id !== runId) {
+        return previous;
+      }
+      return null;
+    });
+  }, []);
+
   return (
     <AppShell padding="md" header={{ height: HEADER_HEIGHT }}>
       <AppShell.Header style={{ paddingTop: SAFE_AREA_TOP }}>
@@ -79,7 +112,9 @@ export default function App() {
               <RefreshButton
                 settings={settings}
                 onSettingsRefresh={() => setSettings(loadSettings())}
-                onViewStats={() => onTabChange('stats')}
+                onRunStart={onRunStart}
+                onRunUpdate={onRunUpdate}
+                onRunEnd={onRunEnd}
               />
             ) : null}
           </Group>
@@ -108,7 +143,7 @@ export default function App() {
               <TrackedView events={events} trackedIds={trackedIds} onToggleTrack={onToggleTrack} />
             </Tabs.Panel>
             <Tabs.Panel value="stats" pt="md">
-              <StatsView reports={reports} />
+              <StatsView reports={reports} liveRun={liveRun} />
             </Tabs.Panel>
             <Tabs.Panel value="settings" pt="md">
               <SettingsView settings={settings} onSettingsChange={setSettings} />

@@ -83,3 +83,9 @@ export interface RefreshReport {
     embeddedNew: number;
   };
 }
+
+export interface LiveRefreshRun {
+  id: string;
+  startedAt: number;
+  sources: SourceRunResult[];
+}
