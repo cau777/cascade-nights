@@ -51,40 +51,38 @@ export function StatsView({ reports }: StatsViewProps) {
 
       <Card withBorder>
         <Stack gap="xs">
-          <Table striped highlightOnHover>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Source</Table.Th>
-                <Table.Th>City</Table.Th>
-                <Table.Th>Status</Table.Th>
-                <Table.Th>HTTP</Table.Th>
-                <Table.Th>Bytes</Table.Th>
-                <Table.Th>Raw → Filtered</Table.Th>
-                <Table.Th>Duration</Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {selectedReport.sources.map((source) => (
-                <Table.Tr key={source.sourceId}>
-                  <Table.Td>
-                    <UnstyledButton
-                      onClick={() => setExpandedId((id) => (id === source.sourceId ? null : source.sourceId))}
-                    >
-                      {source.sourceName}
-                    </UnstyledButton>
-                  </Table.Td>
-                  <Table.Td>{source.city}</Table.Td>
-                  <Table.Td>{source.ok ? 'ok' : 'error'}</Table.Td>
-                  <Table.Td>{source.httpStatus ?? '—'}</Table.Td>
-                  <Table.Td>{source.rawBytes ?? '—'}</Table.Td>
-                  <Table.Td>
-                    {(source.rawEvents ?? 0).toString()} → {(source.filteredEvents ?? 0).toString()}
-                  </Table.Td>
-                  <Table.Td>{source.durationMs} ms</Table.Td>
+          <div style={{ overflowX: 'auto' }}>
+            <Table striped highlightOnHover miw={680}>
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th>Source</Table.Th>
+                  <Table.Th>Status</Table.Th>
+                  <Table.Th>HTTP</Table.Th>
+                  <Table.Th>Raw → Filtered</Table.Th>
+                  <Table.Th>ms</Table.Th>
                 </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
+              </Table.Thead>
+              <Table.Tbody>
+                {selectedReport.sources.map((source) => (
+                  <Table.Tr key={source.sourceId}>
+                    <Table.Td>
+                      <UnstyledButton
+                        onClick={() => setExpandedId((id) => (id === source.sourceId ? null : source.sourceId))}
+                      >
+                        {source.sourceName}
+                      </UnstyledButton>
+                    </Table.Td>
+                    <Table.Td>{source.ok ? 'ok' : 'error'}</Table.Td>
+                    <Table.Td>{source.httpStatus ?? '—'}</Table.Td>
+                    <Table.Td>
+                      {(source.rawEvents ?? 0).toString()} → {(source.filteredEvents ?? 0).toString()}
+                    </Table.Td>
+                    <Table.Td>{source.durationMs}</Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+          </div>
 
           {selectedReport.sources.map((source) => (
             <Collapse key={`${source.sourceId}-details`} expanded={expandedId === source.sourceId}>
@@ -92,6 +90,10 @@ export function StatsView({ reports }: StatsViewProps) {
                 <Stack gap="xs">
                   <Text size="sm" fw={600}>
                     {source.sourceName}
+                  </Text>
+                  <Text size="xs" c="dimmed">
+                    {source.city} • HTTP {source.httpStatus ?? '—'} • {source.rawBytes ?? '—'} bytes •{' '}
+                    {source.durationMs} ms
                   </Text>
                   {source.errorMessage ? (
                     <Text size="xs" c="red">
