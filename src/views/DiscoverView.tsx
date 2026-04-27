@@ -1,6 +1,6 @@
-import { Chip, Group, Loader, Stack, Text } from '@mantine/core';
+import { Chip, Group, Loader, Pagination, Stack, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EventList } from '../components/EventList';
 import { SearchBar } from '../components/SearchBar';
 import { searchEvents } from '../lib/search';
@@ -12,6 +12,8 @@ interface DiscoverViewProps {
   onToggleTrack: (eventId: string, nextTracked: boolean) => void;
   openaiApiKey: string;
 }
+
+const PAGE_SIZE = 20;
 
 function toggleCity(prev: City[], city: City, checked: boolean): City[] {
   if (checked) {
@@ -27,6 +29,7 @@ function toggleCity(prev: City[], city: City, checked: boolean): City[] {
 export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }: DiscoverViewProps) {
   const [selectedCities, setSelectedCities] = useState<City[]>(['vancouver', 'seattle']);
   const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
 
   const normalizedQuery = query.trim();
   const queryResult = useQuery({
@@ -42,6 +45,29 @@ export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }
 
   const onQueryChange = useCallback((value: string) => {
     setQuery(value);
+    setPage(1);
+  }, []);
+
+  const filteredEvents = queryResult.data ?? [];
+  const totalPages = Math.max(1, Math.ceil(filteredEvents.length / PAGE_SIZE));
+
+  useEffect(() => {
+    if (page > totalPages) {
+      setPage(totalPages);
+    }
+  }, [page, totalPages]);
+
+  const pagedEvents = useMemo(() => {
+    const start = (page - 1) * PAGE_SIZE;
+    return filteredEvents.slice(start, start + PAGE_SIZE);
+  }, [filteredEvents, page]);
+
+  const shownStart = filteredEvents.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const shownEnd = Math.min(page * PAGE_SIZE, filteredEvents.length);
+
+  const onCityToggle = useCallback((city: City, checked: boolean) => {
+    setSelectedCities((prev) => toggleCity(prev, city, checked));
+    setPage(1);
   }, []);
 
   return (
@@ -49,13 +75,13 @@ export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }
       <Group>
         <Chip
           checked={selectedCities.includes('vancouver')}
-          onChange={(checked) => setSelectedCities((prev) => toggleCity(prev, 'vancouver', checked))}
+          onChange={(checked) => onCityToggle('vancouver', checked)}
         >
           Vancouver
         </Chip>
         <Chip
           checked={selectedCities.includes('seattle')}
-          onChange={(checked) => setSelectedCities((prev) => toggleCity(prev, 'seattle', checked))}
+          onChange={(checked) => onCityToggle('seattle', checked)}
         >
           Seattle
         </Chip>
@@ -67,10 +93,39 @@ export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }
 
       {events.length === 0 ? (
         <Text c="dimmed">Hit Refresh to load events.</Text>
-      ) : (queryResult.data ?? []).length === 0 ? (
+      ) : filteredEvents.length === 0 ? (
         <Text c="dimmed">No events match. Try a different search.</Text>
       ) : (
-        <EventList events={queryResult.data ?? []} trackedIds={trackedIds} onToggleTrack={onToggleTrack} />
+        <>
+          <Group justify="space-between" align="center">
+            <Text size="sm" c="dimmed">
+              Showing {shownStart}-{shownEnd} of {filteredEvents.length}
+            </Text>
+            {totalPages > 1 ? (
+              <Pagination
+                value={page}
+                onChange={setPage}
+                total={totalPages}
+                size="sm"
+                siblings={0}
+                boundaries={1}
+              />
+            ) : null}
+          </Group>
+          <EventList events={pagedEvents} trackedIds={trackedIds} onToggleTrack={onToggleTrack} />
+          {totalPages > 1 ? (
+            <Group justify="center">
+              <Pagination
+                value={page}
+                onChange={setPage}
+                total={totalPages}
+                size="sm"
+                siblings={0}
+                boundaries={1}
+              />
+            </Group>
+          ) : null}
+        </>
       )}
     </Stack>
   );
