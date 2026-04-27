@@ -1,4 +1,4 @@
-import {Button, Chip, Group, Loader, Stack, Text, Title} from '@mantine/core';
+import {Button, Chip, Divider, Group, Loader, Stack, Text, Title} from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EventList } from '../components/EventList';
@@ -122,9 +122,9 @@ export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }
   }, [totalPages]);
 
   return (
-    <Stack mb='md'>
+    <Stack>
       <Title order={5}>Cities</Title>
-      <Group>
+      <Group gap='sm'>
         <Chip
           checked={selectedCities.includes('vancouver')}
           onChange={(checked) => onCityToggle('vancouver', checked)}
@@ -143,7 +143,7 @@ export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }
       <SearchBar value={query} onChange={onQueryChange} />
 
       <Title order={5}>Dates</Title>
-      <Group>
+      <Group gap='sm'>
         <Chip checked={dateFilter === 'all'} onChange={() => onDateFilterChange('all')}>
           All Dates
         </Chip>
@@ -160,6 +160,8 @@ export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }
           Next Weekend
         </Chip>
       </Group>
+
+      <Divider my="md" />
 
       {queryResult.isLoading ? <Loader size="sm" /> : null}
 
