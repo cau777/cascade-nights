@@ -87,7 +87,7 @@ export default function App() {
       </AppShell.Header>
 
       <AppShell.Main>
-        <Container>
+        <Container pb={100}>
           <Tabs value={activeTab} onChange={onTabChange}>
             <Tabs.List>
               <Tabs.Tab value="discover">Discover</Tabs.Tab>
