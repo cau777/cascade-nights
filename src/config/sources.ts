@@ -45,7 +45,8 @@ export const SOURCES: SourceDef[] = [
     name: 'Fox Cabaret',
     kind: 'venue_html',
     url: 'https://www.foxcabaret.com/monthly-calendar-list',
-    renderMode: 'static',
+    renderMode: 'spa',
+    settleMs: 1500,
     enabledByDefault: true,
   },
   {
