@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EventList } from '../components/EventList';
 import { SearchBar } from '../components/SearchBar';
 import { searchEvents } from '../lib/search';
+import { dayjs } from '../lib/time';
 import type { City, Event } from '../types';
 
 interface DiscoverViewProps {
@@ -14,6 +15,7 @@ interface DiscoverViewProps {
 }
 
 const PAGE_SIZE = 20;
+type DateFilter = 'all' | 'today' | 'tomorrow' | 'this_weekend' | 'next_weekend';
 
 function toggleCity(prev: City[], city: City, checked: boolean): City[] {
   if (checked) {
@@ -29,6 +31,7 @@ function toggleCity(prev: City[], city: City, checked: boolean): City[] {
 export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }: DiscoverViewProps) {
   const [selectedCities, setSelectedCities] = useState<City[]>(['vancouver', 'seattle']);
   const [query, setQuery] = useState('');
+  const [dateFilter, setDateFilter] = useState<DateFilter>('all');
   const [page, setPage] = useState(1);
 
   const normalizedQuery = query.trim();
@@ -48,7 +51,42 @@ export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }
     setPage(1);
   }, []);
 
-  const filteredEvents = queryResult.data ?? [];
+  const filteredEvents = useMemo(() => {
+    const searched = queryResult.data ?? [];
+    if (dateFilter === 'all') {
+      return searched;
+    }
+
+    const now = dayjs();
+    const startOfToday = now.startOf('day');
+    const endOfToday = now.endOf('day');
+
+    if (dateFilter === 'today') {
+      return searched.filter((event) => {
+        const start = dayjs(event.startUtc);
+        return start.isAfter(startOfToday.subtract(1, 'millisecond')) && start.isBefore(endOfToday.add(1, 'millisecond'));
+      });
+    }
+
+    if (dateFilter === 'tomorrow') {
+      const target = now.add(1, 'day');
+      const start = target.startOf('day');
+      const end = target.endOf('day');
+      return searched.filter((event) => {
+        const value = dayjs(event.startUtc);
+        return value.isAfter(start.subtract(1, 'millisecond')) && value.isBefore(end.add(1, 'millisecond'));
+      });
+    }
+
+    const fridayThisWeek = now.day() <= 5 ? now.day(5) : now.add(1, 'week').day(5);
+    const weekendStart = dateFilter === 'this_weekend' ? fridayThisWeek.startOf('day') : fridayThisWeek.add(1, 'week').startOf('day');
+    const weekendEnd = weekendStart.add(2, 'day').endOf('day');
+    return searched.filter((event) => {
+      const start = dayjs(event.startUtc);
+      return start.isAfter(weekendStart.subtract(1, 'millisecond')) && start.isBefore(weekendEnd.add(1, 'millisecond'));
+    });
+  }, [dateFilter, queryResult.data]);
+
   const totalPages = Math.max(1, Math.ceil(filteredEvents.length / PAGE_SIZE));
 
   useEffect(() => {
@@ -67,6 +105,11 @@ export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }
 
   const onCityToggle = useCallback((city: City, checked: boolean) => {
     setSelectedCities((prev) => toggleCity(prev, city, checked));
+    setPage(1);
+  }, []);
+
+  const onDateFilterChange = useCallback((next: DateFilter) => {
+    setDateFilter(next);
     setPage(1);
   }, []);
 
@@ -96,6 +139,24 @@ export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }
       </Group>
 
       <SearchBar value={query} onChange={onQueryChange} />
+
+      <Group>
+        <Chip checked={dateFilter === 'all'} onChange={() => onDateFilterChange('all')}>
+          All Dates
+        </Chip>
+        <Chip checked={dateFilter === 'today'} onChange={() => onDateFilterChange('today')}>
+          Today
+        </Chip>
+        <Chip checked={dateFilter === 'tomorrow'} onChange={() => onDateFilterChange('tomorrow')}>
+          Tomorrow
+        </Chip>
+        <Chip checked={dateFilter === 'this_weekend'} onChange={() => onDateFilterChange('this_weekend')}>
+          This Weekend
+        </Chip>
+        <Chip checked={dateFilter === 'next_weekend'} onChange={() => onDateFilterChange('next_weekend')}>
+          Next Weekend
+        </Chip>
+      </Group>
 
       {queryResult.isLoading ? <Loader size="sm" /> : null}
 
