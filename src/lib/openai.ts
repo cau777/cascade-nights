@@ -167,6 +167,62 @@ async function openAiPost(apiKey: string, body: Record<string, unknown>): Promis
   };
 }
 
+interface ExtractRequestOptions {
+  apiKey: string;
+  model: string;
+  systemPrompt: string;
+  userPrompt: string;
+  useSchema: boolean;
+}
+
+async function postExtractRequest({
+  apiKey,
+  model,
+  systemPrompt,
+  userPrompt,
+  useSchema,
+}: ExtractRequestOptions): Promise<HttpResult> {
+  const body: Record<string, unknown> = {
+    model,
+    messages: [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: userPrompt },
+    ],
+    temperature: 0.1,
+  };
+
+  if (useSchema) {
+    body.response_format = {
+      type: 'json_schema',
+      json_schema: {
+        name: 'extracted_events',
+        strict: true,
+        schema: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              title: { type: 'string' },
+              startUtc: { type: 'string' },
+              endUtc: { type: 'string' },
+              venue: { type: 'string' },
+              url: { type: 'string' },
+              description: { type: 'string' },
+              price: { type: 'string' },
+              genre: { type: 'string' },
+              imageUrl: { type: 'string' },
+            },
+            required: ['title', 'startUtc', 'venue'],
+          },
+        },
+      },
+    };
+  }
+
+  return requestWithBackoff('extract', () => openAiPost(apiKey, body));
+}
+
 async function openAiEmbeddingsPost(apiKey: string, body: Record<string, unknown>): Promise<HttpResult> {
   const url = 'https://api.openai.com/v1/embeddings';
 
@@ -315,42 +371,23 @@ export async function extractEventsFromHtml({
     html,
   ].join('\n');
 
-  const response = await requestWithBackoff('extract', () =>
-    openAiPost(apiKey, {
-      model: EXTRACT_MODEL,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-      temperature: 0.1,
-      response_format: {
-        type: 'json_schema',
-        json_schema: {
-          name: 'extracted_events',
-          strict: true,
-          schema: {
-            type: 'array',
-            items: {
-              type: 'object',
-              additionalProperties: false,
-              properties: {
-                title: { type: 'string' },
-                startUtc: { type: 'string' },
-                endUtc: { type: 'string' },
-                venue: { type: 'string' },
-                url: { type: 'string' },
-                description: { type: 'string' },
-                price: { type: 'string' },
-                genre: { type: 'string' },
-                imageUrl: { type: 'string' },
-              },
-              required: ['title', 'startUtc', 'venue'],
-            },
-          },
-        },
-      },
-    }),
-  );
+  const structuredResponse = await postExtractRequest({
+    apiKey,
+    model: EXTRACT_MODEL,
+    systemPrompt,
+    userPrompt,
+    useSchema: true,
+  });
+  const response =
+    structuredResponse.status === 400
+      ? await postExtractRequest({
+          apiKey,
+          model: EXTRACT_MODEL,
+          systemPrompt,
+          userPrompt: `${userPrompt}\n\nReturn only a valid JSON array.`,
+          useSchema: false,
+        })
+      : structuredResponse;
 
   if (!response.ok) {
     if (response.status === 429) {
