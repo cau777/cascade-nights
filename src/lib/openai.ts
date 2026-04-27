@@ -20,6 +20,10 @@ interface ChatCompletionResponse {
   }>;
 }
 
+interface StructuredExtractedEvents {
+  events?: ExtractedEvent[];
+}
+
 interface ExtractedEvent {
   title?: string;
   startUtc?: string;
@@ -223,23 +227,30 @@ async function postExtractRequest({
         name: 'extracted_events',
         strict: true,
         schema: {
-          type: 'array',
-          items: {
-            type: 'object',
-            additionalProperties: false,
-            properties: {
-              title: { type: 'string' },
-              startUtc: { type: 'string' },
-              endUtc: { type: 'string' },
-              venue: { type: 'string' },
-              url: { type: 'string' },
-              description: { type: 'string' },
-              price: { type: 'string' },
-              genre: { type: 'string' },
-              imageUrl: { type: 'string' },
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            events: {
+              type: 'array',
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  title: { type: 'string' },
+                  startUtc: { type: 'string' },
+                  endUtc: { type: 'string' },
+                  venue: { type: 'string' },
+                  url: { type: 'string' },
+                  description: { type: 'string' },
+                  price: { type: 'string' },
+                  genre: { type: 'string' },
+                  imageUrl: { type: 'string' },
+                },
+                required: ['title', 'startUtc', 'venue'],
+              },
             },
-            required: ['title', 'startUtc', 'venue'],
           },
+          required: ['events'],
         },
       },
     };
@@ -443,11 +454,16 @@ export async function extractEventsFromHtml({
   }
 
   try {
-    const parsed = JSON.parse(text) as ExtractedEvent[];
-    if (!Array.isArray(parsed)) {
-      return [];
+    const parsed = JSON.parse(text) as ExtractedEvent[] | StructuredExtractedEvents;
+    if (Array.isArray(parsed)) {
+      return parsed;
     }
-    return parsed;
+
+    if (parsed && Array.isArray(parsed.events)) {
+      return parsed.events;
+    }
+
+    return [];
   } catch {
     return [];
   }
