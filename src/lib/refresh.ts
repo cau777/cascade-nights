@@ -281,7 +281,7 @@ export async function runRefresh({ settings, onSourceUpdate }: RefreshOptions): 
   const start = Date.now();
   const refreshId = new Date(start).toISOString();
   const enabledSources = getEnabledSources(settings);
-  const extractionSemaphore = createSemaphore(1);
+  const extractionSemaphore = createSemaphore(2);
   logInfo('run:start', {
     refreshId,
     enabledSources: enabledSources.length,
