@@ -11,6 +11,82 @@ function stripBlocks(html: string): string {
     .replace(/<noscript\b[^<]*(?:(?!<\/noscript>)<[^<]*)*<\/noscript>/gi, ' ');
 }
 
+function eventTypeMatches(value: unknown): boolean {
+  if (typeof value === 'string') {
+    return value.toLowerCase() === 'event';
+  }
+  if (Array.isArray(value)) {
+    return value.some((item) => typeof item === 'string' && item.toLowerCase() === 'event');
+  }
+  return false;
+}
+
+function extractJsonLdHints(html: string): string {
+  const scripts = [...html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
+  if (scripts.length === 0) {
+    return '';
+  }
+
+  const lines: string[] = [];
+  for (const scriptMatch of scripts) {
+    const raw = scriptMatch[1]?.trim();
+    if (!raw) {
+      continue;
+    }
+
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      const nodes = Array.isArray(parsed)
+        ? parsed
+        : parsed && typeof parsed === 'object' && Array.isArray((parsed as { '@graph'?: unknown[] })['@graph'])
+          ? (parsed as { '@graph': unknown[] })['@graph']
+          : [parsed];
+
+      for (const node of nodes) {
+        if (!node || typeof node !== 'object') {
+          continue;
+        }
+
+        const record = node as Record<string, unknown>;
+        if (!eventTypeMatches(record['@type']) && !record.startDate) {
+          continue;
+        }
+
+        const name = typeof record.name === 'string' ? record.name : '';
+        const startDate = typeof record.startDate === 'string' ? record.startDate : '';
+        const endDate = typeof record.endDate === 'string' ? record.endDate : '';
+        const url = typeof record.url === 'string' ? record.url : '';
+        const location =
+          typeof record.location === 'string'
+            ? record.location
+            : typeof record.location === 'object' && record.location
+              ? ((record.location as { name?: unknown }).name as string | undefined) ?? ''
+              : '';
+
+        const parts = [
+          name ? `name=${name}` : '',
+          startDate ? `startDate=${startDate}` : '',
+          endDate ? `endDate=${endDate}` : '',
+          location ? `location=${location}` : '',
+          url ? `url=${url}` : '',
+        ].filter(Boolean);
+
+        if (parts.length > 0) {
+          lines.push(`- ${parts.join(' | ')}`);
+        }
+      }
+    } catch {
+      // Ignore malformed JSON-LD blocks.
+    }
+  }
+
+  if (lines.length === 0) {
+    return '';
+  }
+
+  return ['JSON-LD Event Hints:', ...lines].join('\n');
+}
+
 function collapseText(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
 }
@@ -113,9 +189,11 @@ function densestSlice(text: string, maxLength: number): string {
 }
 
 export function preprocessHtml(html: string): string {
+  const jsonLdHints = extractJsonLdHints(html);
   const stripped = stripBlocks(html);
   const markdown = htmlToMarkdown(stripped);
-  const compact = markdown
+  const combined = jsonLdHints ? `${jsonLdHints}\n\n${markdown}` : markdown;
+  const compact = combined
     .replace(/\r/g, '')
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')

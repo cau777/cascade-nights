@@ -44,7 +44,7 @@ export const SOURCES: SourceDef[] = [
     city: 'vancouver',
     name: 'Fox Cabaret',
     kind: 'venue_html',
-    url: 'https://www.foxcabaret.com/monthly-calendar',
+    url: 'https://www.foxcabaret.com/monthly-calendar-list',
     renderMode: 'static',
     enabledByDefault: true,
   },
