@@ -1,13 +1,13 @@
 # Cascade Nights
 
-Cascade Nights is a personal PNW events aggregator for Vancouver, BC and Seattle, WA. It pulls a 14-day window of events from Ticketmaster and selected venue/listings pages, stores everything locally (IndexedDB), and supports semantic search plus tracked list/calendar views.
+Cascade Nights is a personal PNW events aggregator for Vancouver, BC and Seattle, WA. It pulls a 14-day window of events from Ticketmaster and selected venue/listings pages, stores everything locally, and supports semantic search plus tracked list/calendar views.
 
 ## Target Platform
 
 Android only via Capacitor and sideloaded APK.
 
 - Local browser dev is still supported with `npm run dev`.
-- Production/deployment target is Android (`adb install`), not GitHub Pages.
+- Production/deployment target is Android (`adb install`).
 
 ## One-Time Android Setup
 
