@@ -35,7 +35,7 @@ export interface Event extends RawEvent {
 }
 
 export interface Settings {
-  geminiApiKey: string;
+  openaiApiKey: string;
   ticketmasterApiKey: string;
   enabledCities: City[];
   enabledSourceIds: string[];

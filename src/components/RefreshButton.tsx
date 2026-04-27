@@ -54,10 +54,10 @@ export function RefreshButton({ settings, onSettingsRefresh, onViewStats }: Refr
         color: errors > 0 ? 'orange' : 'teal',
       });
 
-      if (!settings.geminiApiKey) {
+      if (!settings.openaiApiKey) {
         notifications.show({
-          title: 'Gemini key missing',
-          message: 'Add a Gemini API key in Settings to extract from venue sites.',
+          title: 'OpenAI key missing',
+          message: 'Add an OpenAI API key in Settings to extract from venue sites.',
           color: 'orange',
         });
       }

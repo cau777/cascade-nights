@@ -16,7 +16,7 @@ import { SOURCES } from '../config/sources';
 import { ACTIVE_TAB_KEY, SETTINGS_KEY } from '../config/constants';
 import { SourceToggle } from '../components/SourceToggle';
 import { db } from '../lib/db';
-import { testGeminiApiKey } from '../lib/gemini';
+import { testOpenAiApiKey } from '../lib/openai';
 import { loadSettings, maskKey, saveSettings } from '../lib/settings';
 import { testTicketmasterApiKey } from '../lib/ticketmaster';
 import type { Settings } from '../types';
@@ -107,10 +107,10 @@ export function SettingsView({ settings, onSettingsChange }: SettingsViewProps) 
       <Card withBorder>
         <Stack>
           <ApiField
-            label="Gemini API key"
-            value={settings.geminiApiKey}
-            onSave={(geminiApiKey) => update({ geminiApiKey })}
-            onTest={testGeminiApiKey}
+            label="OpenAI API key"
+            value={settings.openaiApiKey}
+            onSave={(openaiApiKey) => update({ openaiApiKey })}
+            onTest={testOpenAiApiKey}
           />
           <ApiField
             label="Ticketmaster API key"

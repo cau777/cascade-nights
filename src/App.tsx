@@ -99,7 +99,7 @@ export default function App() {
                 events={events}
                 trackedIds={trackedIds}
                 onToggleTrack={onToggleTrack}
-                geminiApiKey={settings.geminiApiKey}
+                openaiApiKey={settings.openaiApiKey}
               />
             </Tabs.Panel>
             <Tabs.Panel value="tracked" pt="md">

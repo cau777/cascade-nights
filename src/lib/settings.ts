@@ -3,21 +3,26 @@ import { SETTINGS_KEY } from '../config/constants';
 import type { Settings } from '../types';
 
 const DEFAULTS: Settings = {
-  geminiApiKey: '',
+  openaiApiKey: '',
   ticketmasterApiKey: '',
   enabledCities: ['vancouver', 'seattle'],
   enabledSourceIds: SOURCES.filter((s) => s.enabledByDefault).map((s) => s.id),
   lastRefreshAt: null,
 };
 
-function mergeSettings(partial?: Partial<Settings> & { proxies?: unknown }): Settings {
+function mergeSettings(
+  partial?: Partial<Settings> & { proxies?: unknown; geminiApiKey?: string },
+): Settings {
   const defaultSourceIds = SOURCES.filter((s) => s.enabledByDefault).map((s) => s.id);
   const mergedEnabled = new Set([...(partial?.enabledSourceIds ?? []), ...defaultSourceIds]);
+  const openaiApiKey = partial?.openaiApiKey ?? partial?.geminiApiKey ?? DEFAULTS.openaiApiKey;
 
   return {
-    ...DEFAULTS,
-    ...partial,
+    openaiApiKey,
+    ticketmasterApiKey: partial?.ticketmasterApiKey ?? DEFAULTS.ticketmasterApiKey,
+    enabledCities: partial?.enabledCities ?? DEFAULTS.enabledCities,
     enabledSourceIds: Array.from(mergedEnabled),
+    lastRefreshAt: partial?.lastRefreshAt ?? DEFAULTS.lastRefreshAt,
   };
 }
 
@@ -28,7 +33,7 @@ export function loadSettings(): Settings {
   }
 
   try {
-    const parsed = JSON.parse(raw) as Partial<Settings>;
+    const parsed = JSON.parse(raw) as Partial<Settings> & { geminiApiKey?: string };
     return mergeSettings(parsed);
   } catch {
     return mergeSettings();

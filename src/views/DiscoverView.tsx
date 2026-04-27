@@ -10,7 +10,7 @@ interface DiscoverViewProps {
   events: Event[];
   trackedIds: Set<string>;
   onToggleTrack: (eventId: string, nextTracked: boolean) => void;
-  geminiApiKey: string;
+  openaiApiKey: string;
 }
 
 function toggleCity(prev: City[], city: City, checked: boolean): City[] {
@@ -24,19 +24,19 @@ function toggleCity(prev: City[], city: City, checked: boolean): City[] {
   return prev.filter((value) => value !== city);
 }
 
-export function DiscoverView({ events, trackedIds, onToggleTrack, geminiApiKey }: DiscoverViewProps) {
+export function DiscoverView({ events, trackedIds, onToggleTrack, openaiApiKey }: DiscoverViewProps) {
   const [selectedCities, setSelectedCities] = useState<City[]>(['vancouver', 'seattle']);
   const [query, setQuery] = useState('');
 
   const normalizedQuery = query.trim();
   const queryResult = useQuery({
-    queryKey: ['search-events', normalizedQuery, selectedCities.join(','), events.length, geminiApiKey.length],
+    queryKey: ['search-events', normalizedQuery, selectedCities.join(','), events.length, openaiApiKey.length],
     queryFn: () =>
       searchEvents({
         events,
         query: normalizedQuery,
         cities: selectedCities,
-        geminiApiKey,
+        openaiApiKey,
       }),
   });
 

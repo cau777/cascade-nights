@@ -1,12 +1,12 @@
 import type { City, Event } from '../types';
-import { embedSearchQuery } from './gemini';
+import { embedSearchQuery } from './openai';
 import { dayjs } from './time';
 
 interface SearchInput {
   events: Event[];
   query: string;
   cities: City[];
-  geminiApiKey: string;
+  openaiApiKey: string;
 }
 
 interface DateRange {
@@ -97,7 +97,7 @@ function substringSearch(events: Event[], query: string): Event[] {
   });
 }
 
-export async function searchEvents({ events, query, cities, geminiApiKey }: SearchInput): Promise<Event[]> {
+export async function searchEvents({ events, query, cities, openaiApiKey }: SearchInput): Promise<Event[]> {
   const now = dayjs();
   const max = now.add(14, 'day').endOf('day');
 
@@ -123,11 +123,11 @@ export async function searchEvents({ events, query, cities, geminiApiKey }: Sear
 
   const contains = substringSearch(candidates, query);
 
-  if (!geminiApiKey) {
+  if (!openaiApiKey) {
     return contains;
   }
 
-  const queryEmbedding = await embedSearchQuery(geminiApiKey, query);
+  const queryEmbedding = await embedSearchQuery(openaiApiKey, query);
 
   const ranked = candidates
     .filter((event) => Array.isArray(event.embedding) && event.embedding.length > 0)

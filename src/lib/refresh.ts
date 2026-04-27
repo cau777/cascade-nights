@@ -3,7 +3,7 @@ import { SOURCES } from '../config/sources';
 import { db } from './db';
 import { dedupeEvents } from './dedupe';
 import { extractRawEventsFromHtml } from './extractor';
-import { embedEventDocuments, getEventEmbeddingText } from './gemini';
+import { embedEventDocuments, getEventEmbeddingText } from './openai';
 import { normalizeRawEvents } from './normalize';
 import { fetchPage } from './proxy';
 import { renderPage } from './render';
@@ -88,7 +88,7 @@ function inRefreshWindow(startUtc: string): boolean {
 
 function sanitizeError(error: unknown, settings: Settings): string {
   const text = error instanceof Error ? error.message : String(error);
-  return [settings.geminiApiKey, settings.ticketmasterApiKey]
+  return [settings.openaiApiKey, settings.ticketmasterApiKey]
     .filter((value): value is string => Boolean(value))
     .reduce((acc, secret) => acc.replaceAll(secret, '***'), text);
 }
@@ -168,8 +168,8 @@ async function fetchSourceRawEvents(
     }
   }
 
-  if (!settings.geminiApiKey) {
-    throw new SourceStageError('extract', 'no Gemini API key set');
+  if (!settings.openaiApiKey) {
+    throw new SourceStageError('extract', 'no OpenAI API key set');
   }
 
   let fetchedHtml: Awaited<ReturnType<typeof fetchPage>>;
@@ -187,7 +187,7 @@ async function fetchSourceRawEvents(
 
   try {
     const extracted = await extractionSemaphore.run(() =>
-      extractRawEventsFromHtml(source, fetchedHtml.body, settings.geminiApiKey),
+      extractRawEventsFromHtml(source, fetchedHtml.body, settings.openaiApiKey),
     );
     result.extractorTokensIn = extracted.tokensIn;
     result.extractorTokensOut = extracted.tokensOut;
@@ -283,9 +283,9 @@ export async function runRefresh({ settings, onSourceUpdate }: RefreshOptions): 
   );
 
   let embeddedNew = 0;
-  if (settings.geminiApiKey && needsEmbedding.length > 0) {
+  if (settings.openaiApiKey && needsEmbedding.length > 0) {
     try {
-      const embeddedEvents = await embedEventDocuments(settings.geminiApiKey, needsEmbedding);
+      const embeddedEvents = await embedEventDocuments(settings.openaiApiKey, needsEmbedding);
       embeddedNew = embeddedEvents.length;
       await db.events.bulkPut(embeddedEvents);
     } catch {

@@ -1,5 +1,5 @@
 import type { City, RawEvent, SourceDef } from '../types';
-import { extractEventsFromHtml } from './gemini';
+import { extractEventsFromHtml } from './openai';
 
 const DATE_HINT_RE = /(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|\d{4}-\d{2}-\d{2})/gi;
 
